@@ -1,0 +1,91 @@
+<!--
+  @file SettingsView.html
+  @description Configurações operacionais não secretas.
+  @responsabilidades Apresenta versão, modo de autenticação, catálogo e estado de planilhas.
+  @integrações HealthCheckService, SetupService, EnvironmentService.
+  @dados Settings e health report.
+  @segurança Nunca mostra valor completo de SPREADSHEETS_ID nem credenciais.
+  @extensão Adicionar configuração por propriedade.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="settings-view" data-view class="panel hidden" data-entity="settings">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">settings</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Configurações Operacionais</h1>
+        <p class="section-header__subtitle">Ambiente do Google Apps Script, parâmetros gerais e integridade dos catálogos</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary btn-sm" data-action="save-settings">
+        <i class="material-icons" style="font-size:16px">save</i> Salvar Preferências
+      </button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem">
+    <h3 style="font-size:var(--text-md);margin-bottom:1rem">Ambiente e Conectividade</h3>
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label">Planilha Central (Google Sheets)</label>
+        <input type="text" class="form-control" value="Conectada (ID mascarado para segurança)" readonly disabled>
+        <span class="form-hint">Gerenciado via Script Properties: SPREADSHEETS_ID</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Modo de Autenticação</label>
+        <input type="text" class="form-control" value="<?= authModeLabel_() ?>" readonly disabled>
+        <span class="form-hint">Preparado para futura integração com conta Google</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">TTL da Sessão (Segundos)</label>
+        <input type="number" class="form-control" name="session_ttl" value="3600" readonly disabled>
+        <span class="form-hint">Definido no servidor (propriedade SESSION_TTL_SECONDS)</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Versão da Plataforma</label>
+        <input type="text" class="form-control" value="ChicoMendesNet v1.2 — Bioma Cerrado" readonly disabled>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="font-size:var(--text-md);margin-bottom:1rem">Preferências de Interface e Notificações</h3>
+    <p class="form-hint" style="margin-bottom:1rem">Guardadas neste navegador; valem só para você.</p>
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label">Tema da Interface</label>
+        <select class="form-control" name="ui_theme">
+          <option value="verde_cerrado">Verde Cerrado (Padrão)</option>
+          <option value="alto_contraste">Alto Contraste (Acessibilidade)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Densidade de Tabelas</label>
+        <select class="form-control" name="table_density">
+          <option value="confortavel">Confortável (Padrão)</option>
+          <option value="compacta">Compacta para Campo</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Unidade Padrão de Área</label>
+        <select class="form-control" name="area_unit">
+          <option value="ha">Hectares (ha)</option>
+          <option value="m2">Metros Quadrados (m²)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Alertas de Degradação / Fogo</label>
+        <select class="form-control" name="alerts_enabled">
+          <option value="true">Ativos (Destaque visual no painel)</option>
+          <option value="false">Desativados</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</section>

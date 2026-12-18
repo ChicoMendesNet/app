@@ -1,0 +1,132 @@
+<!--
+  @file LoginView.html
+  @description Entrada contextual do ChicoMendesNet inspirada na robustez e elegância do modelo.html.
+  @responsabilidades Recolhe as credenciais e apresenta o propósito comunitário e científico do sistema.
+  @integrações AuthService via AppClient.
+  @dados Usuário e senha somente durante a solicitação de autenticação.
+  @segurança Não persiste senha no navegador; permissões são aplicadas no servidor.
+-->
+<div id="login-view" data-view class="login-shell hidden" aria-labelledby="login-title">
+  <!-- LADO ESQUERDO: CONTEXTO E BRANDING AGROFLORESTAL -->
+  <div class="login-context">
+    <div class="login-brand">
+      <div class="login-brand-mark" aria-hidden="true">
+        <img src="data:image/png;base64,<?!= include_('BrandLogoBase64'); ?>" alt="">
+      </div>
+      <div>
+        <strong>CHICOMENDES<span class="brand-accent">NET</span></strong>
+        <small>Gestão Comunitária Agroflorestal</small>
+      </div>
+    </div>
+
+    <div class="login-pitch">
+      <span class="login-pitch-badge">Cuidar da terra · Fortalecer a comunidade</span>
+      <h1 id="login-title">O Cerrado se cuida em conjunto.</h1>
+      <p>
+        Plataforma integrada para registrar o conhecimento do campo, monitorar
+        talhões agroflorestais, analisar a fertilidade do solo e apoiar decisões
+        comunitárias nos SAFs de Planaltina.
+      </p>
+
+      <div class="login-features" aria-label="Recursos do sistema">
+        <div class="login-feature" style="border:1px solid rgba(255,255,255,.35)">
+          <i class="material-icons" aria-hidden="true">psychology</i>
+          <strong>AHP-Fuzzy</strong>
+          <small>Decisão em grupo: pesos dos critérios, consistência dos julgamentos e análise de sensibilidade.</small>
+        </div>
+        <div class="login-feature" style="border:1px solid rgba(255,255,255,.35)">
+          <i class="material-icons" aria-hidden="true">hub</i>
+          <strong>NCA-SEM</strong>
+          <small>O que é indispensável para o solo e como as práticas se ligam à resiliência do SAF.</small>
+        </div>
+        <div class="login-feature" style="border:1px solid rgba(255,255,255,.35)">
+          <i class="material-icons" aria-hidden="true">analytics</i>
+          <strong>fsQCA</strong>
+          <small>Análise configuracional: quais combinações de condições levam aos melhores resultados no SAF.</small>
+        </div>
+        <div class="login-feature">
+          <i class="material-icons" aria-hidden="true">eco</i>
+          <strong>Solo Vivo e SAFs</strong>
+          <small>Análises de solo, adubação verde e avaliações dos talhões.</small>
+        </div>
+        <div class="login-feature">
+          <i class="material-icons" aria-hidden="true">shield</i>
+          <strong>Cerrado Protegido</strong>
+          <small>Monitoramento de fogo, gestão de água e regeneração.</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="login-context-footer">
+      <span>Planaltina · Distrito Federal · Bioma Cerrado &copy; 2026 ChicoMendesNet</span>
+    </div>
+  </div>
+
+  <!-- LADO DIREITO: FORMULÁRIO DE LOGIN DE ALTA PERFORMANCE -->
+  <div class="login-form-side">
+    <div class="login-form-wrap">
+      <span class="login-form-eyebrow">Área da Comunidade</span>
+      <h2>Acessar Sistema</h2>
+      <p class="login-form-subtitle">Entre com suas credenciais para continuar o trabalho do seu grupo.</p>
+
+      <form id="login-form" novalidate>
+        <div class="login-field">
+          <label for="login-username">Usuário ou E-mail</label>
+          <div class="login-input-wrap">
+            <input
+              type="text"
+              id="login-username"
+              name="username"
+              placeholder="Digite seu usuário ou email"
+              required
+              autocomplete="username"
+              autofocus
+            />
+          </div>
+        </div>
+
+        <div class="login-field">
+          <label for="login-password">Senha</label>
+          <div class="login-input-wrap">
+            <input
+              type="password"
+              id="login-password"
+              name="password"
+              placeholder="••••••••"
+              required
+              autocomplete="current-password"
+            />
+            <button 
+              type="button" 
+              id="login-password-toggle"
+              class="password-toggle" 
+              aria-label="Mostrar senha"
+              aria-pressed="false"
+            >
+              <i class="material-icons" aria-hidden="true">visibility</i>
+            </button>
+          </div>
+        </div>
+
+        <div id="login-feedback" role="alert" aria-live="polite"></div>
+
+        <button type="submit" id="login-submit" class="login-submit">
+          <span>Entrar no ChicoMendesNet</span>
+          <i class="material-icons login-submit-icon" aria-hidden="true">arrow_forward</i>
+        </button>
+
+        <div class="login-security">
+          <i class="material-icons" aria-hidden="true">lock</i>
+          <span>Ambiente seguro · Dados da comunidade protegidos</span>
+        </div>
+
+        <div class="login-support">
+          <p>
+            Precisa de acesso ou esqueceu sua senha?<br>
+            <strong>Procure a coordenação do seu grupo.</strong>
+          </p>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

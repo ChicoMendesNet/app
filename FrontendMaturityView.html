@@ -1,0 +1,349 @@
+<!--
+  @file FrontendMaturityView.html
+  @description Dashboard visual de maturidade e intuitividade do frontend.
+  @responsabilidades Exibir score UX, acessibilidade, design system e heurísticas de Nielsen.
+  @integrações FrontendMaturityService via apiFrontendMaturityAssessment.
+  @dados Relatório de maturidade frontend.
+  @segurança Apenas ADMIN tem acesso.
+  @extensão Adicionar análises de Core Web Vitals e heatmaps de usabilidade.
+-->
+<section id="frontend-maturity-view" data-view class="hidden">
+  <div class="section-header">
+    <div>
+      <h1>✨ Maturidade e Intuitividade do Frontend</h1>
+      <p class="muted">Análise automática de UX, acessibilidade e usabilidade</p>
+    </div>
+    <button class="primary" id="btn-run-frontend-assessment">
+      <i class="material-icons" style="font-size:18px">palette</i>
+      Executar Análise UX
+    </button>
+  </div>
+
+  <!-- Loading State -->
+  <div id="frontend-loading" class="hidden" style="text-align:center;padding:3rem;">
+    <div class="spinner"></div>
+    <p class="muted" style="margin-top:1rem;">Analisando interface... Isso pode levar alguns segundos.</p>
+  </div>
+
+  <!-- Results Container -->
+  <div id="frontend-results" class="hidden">
+    
+    <!-- Overall Score Card -->
+    <div class="card" style="background:linear-gradient(135deg, #eff6ff, var(--surface));border:2px solid #1e5fa0;margin-bottom:2rem;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div>
+          <div style="font-size:var(--text-xs);color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Score Geral UX</div>
+          <div style="font-size:var(--text-4xl);font-weight:700;color:#1e5fa0;margin:0.5rem 0;" id="frontend-overall-score">-</div>
+          <div style="font-size:var(--text-lg);font-weight:600;color:var(--gray-700);" id="frontend-overall-grade">-</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:var(--text-sm);color:var(--muted);margin-bottom:0.5rem;">Nível de Maturidade</div>
+          <div style="font-size:var(--text-base);font-weight:600;color:var(--gray-800);" id="frontend-maturity-level">-</div>
+          <div style="font-size:var(--text-2xl);margin-top:0.75rem;" id="frontend-usability-rating">-</div>
+          <div style="margin-top:1rem;" id="frontend-timestamp-badge"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Nielsen Heuristics Violations (if any) -->
+    <div id="nielsen-violations-section" class="hidden" style="margin-bottom:2rem;">
+      <h2 style="margin-bottom:1rem;color:var(--warning);">⚠️ Violações das Heurísticas de Nielsen</h2>
+      <div class="alert-banner" style="background:var(--warning-50);border-left:4px solid var(--warning);padding:1rem;">
+        <p style="margin:0 0 0.5rem 0;font-weight:600;">As seguintes heurísticas de usabilidade foram violadas:</p>
+        <ul id="nielsen-violations-list" style="margin:0;padding-left:1.5rem;">
+          <!-- Populated by JavaScript -->
+        </ul>
+      </div>
+    </div>
+
+    <!-- Dimensions Grid -->
+    <h2 style="margin-bottom:1rem;">📊 Avaliação por Dimensão UX</h2>
+    <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-bottom:2rem;" id="frontend-dimensions-grid">
+      <!-- Populated by JavaScript -->
+    </div>
+
+    <!-- Compliance Status -->
+    <h2 style="margin-bottom:1rem;">♿ Status de Compliance Acessibilidade</h2>
+    <div class="card" style="margin-bottom:2rem;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1.5rem;" id="frontend-compliance-status">
+        <!-- Populated by JavaScript -->
+      </div>
+    </div>
+
+    <!-- Strengths -->
+    <h2 style="margin-bottom:1rem;">✅ Pontos Fortes UX</h2>
+    <div class="card" style="margin-bottom:2rem;">
+      <ul id="frontend-strengths-list" style="list-style:none;padding:0;margin:0;">
+        <!-- Populated by JavaScript -->
+      </ul>
+    </div>
+
+    <!-- Weaknesses -->
+    <h2 style="margin-bottom:1rem;">⚠️ Oportunidades de Melhoria</h2>
+    <div class="card" style="margin-bottom:2rem;">
+      <ul id="frontend-weaknesses-list" style="list-style:none;padding:0;margin:0;">
+        <!-- Populated by JavaScript -->
+      </ul>
+    </div>
+
+    <!-- Recommendations -->
+    <h2 style="margin-bottom:1rem;">🎯 Recomendações Prioritárias UX</h2>
+    <div class="card">
+      <ol id="frontend-recommendations-list" style="padding-left:1.5rem;margin:0;">
+        <!-- Populated by JavaScript -->
+      </ol>
+    </div>
+
+    <!-- Export Button -->
+    <div style="margin-top:2rem;text-align:center;">
+      <button class="primary" id="btn-export-frontend-report">
+        <i class="material-icons" style="font-size:18px">download</i>
+        Exportar Relatório UX (Markdown)
+      </button>
+    </div>
+
+  </div>
+
+</section>
+
+<script>
+(function() {
+  var currentFrontendAssessment = null;
+
+  function runFrontendAssessment() {
+    var loadingEl = document.getElementById('frontend-loading');
+    var resultsEl = document.getElementById('frontend-results');
+    var btnRun = document.getElementById('btn-run-frontend-assessment');
+
+    if (loadingEl) loadingEl.classList.remove('hidden');
+    if (resultsEl) resultsEl.classList.add('hidden');
+    if (btnRun) btnRun.disabled = true;
+
+    var token = '';
+    token = window.SoilApp && window.SoilApp.getToken ? window.SoilApp.getToken() : '';
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (btnRun) btnRun.disabled = false;
+
+        if (!result || !result.ok) {
+          alert('Erro ao executar análise UX: ' + (result ? result.message : 'Erro desconhecido'));
+          return;
+        }
+
+        currentFrontendAssessment = result.data;
+        renderFrontendAssessment(currentFrontendAssessment);
+        if (resultsEl) resultsEl.classList.remove('hidden');
+      })
+      .withFailureHandler(function(error) {
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (btnRun) btnRun.disabled = false;
+        alert('Erro de comunicação: ' + error.message);
+      })
+      .apiFrontendMaturityAssessment(token);
+  }
+
+  function renderFrontendAssessment(assessment) {
+    // Overall Score
+    var scoreEl = document.getElementById('frontend-overall-score');
+    var gradeEl = document.getElementById('frontend-overall-grade');
+    var levelEl = document.getElementById('frontend-maturity-level');
+    var ratingEl = document.getElementById('frontend-usability-rating');
+    var timestampEl = document.getElementById('frontend-timestamp-badge');
+
+    if (scoreEl) scoreEl.textContent = assessment.overall_score + '/10.0';
+    if (gradeEl) gradeEl.textContent = 'Grade: ' + assessment.overall_grade;
+    if (levelEl) levelEl.textContent = assessment.maturity_level;
+    if (ratingEl) ratingEl.textContent = assessment.usability_rating;
+    if (timestampEl) {
+      timestampEl.innerHTML = '<span class="metric-badge" style="background:var(--gray-100);color:var(--gray-700);padding:0.35rem 0.75rem;border-radius:1rem;font-size:var(--text-xs);">' + 
+        new Date(assessment.timestamp).toLocaleString('pt-BR') + 
+        '</span>';
+    }
+
+    // Nielsen Violations
+    var violationsSection = document.getElementById('nielsen-violations-section');
+    var violationsList = document.getElementById('nielsen-violations-list');
+    if (assessment.heuristics_violations && assessment.heuristics_violations.length > 0) {
+      if (violationsSection) violationsSection.classList.remove('hidden');
+      if (violationsList) {
+        violationsList.innerHTML = '';
+        // Remover duplicatas
+        var uniqueViolations = assessment.heuristics_violations.filter(function(v, i, arr) {
+          return arr.indexOf(v) === i;
+        });
+        uniqueViolations.forEach(function(violation) {
+          var li = document.createElement('li');
+          li.textContent = violation;
+          li.style.marginBottom = '0.25rem';
+          violationsList.appendChild(li);
+        });
+      }
+    } else {
+      if (violationsSection) violationsSection.classList.add('hidden');
+    }
+
+    // Dimensions
+    var dimensionsGrid = document.getElementById('frontend-dimensions-grid');
+    if (dimensionsGrid) {
+      dimensionsGrid.innerHTML = '';
+      var dimensionIcons = {
+        'Experiência do Usuário': '👤',
+        'Acessibilidade': '♿',
+        'Design System': '🎨',
+        'Performance Visual': '⚡',
+        'Responsividade': '📱',
+        'Intuitividade': '💡',
+        'Design de Interação': '🖱️',
+        'Arquitetura de Informação': '🗂️'
+      };
+      Object.keys(assessment.dimensions).forEach(function(key) {
+        var dim = assessment.dimensions[key];
+        var emoji = dimensionIcons[dim.name] || '📊';
+        var statusEmoji = dim.score >= 8.0 ? '✅' : dim.score >= 6.0 ? '⚠️' : '❌';
+        var card = document.createElement('div');
+        card.className = 'stat-card';
+        card.innerHTML = 
+          '<div class="stat-card__icon">' + emoji + '</div>' +
+          '<div class="stat-card__label">' + dim.name + '</div>' +
+          '<div class="stat-card__value">' + dim.score + '<span style="font-size:0.5em;color:var(--muted);">/10</span></div>' +
+          '<div class="stat-card__trend" style="color:' + (dim.score >= 7.0 ? 'var(--success)' : 'var(--warning)') + ';">' + dim.grade + ' ' + statusEmoji + '</div>';
+        dimensionsGrid.appendChild(card);
+      });
+    }
+
+    // Compliance
+    var complianceEl = document.getElementById('frontend-compliance-status');
+    if (complianceEl) {
+      complianceEl.innerHTML = '';
+      var frameworks = [
+        { key: 'wcag_aa', label: 'WCAG 2.1 AA' },
+        { key: 'wcag_aaa', label: 'WCAG 2.1 AAA' },
+        { key: 'responsive_design', label: 'Responsive Design' },
+        { key: 'material_design', label: 'Material Design' },
+        { key: 'nielsen_heuristics', label: '10 Heurísticas Nielsen' }
+      ];
+      frameworks.forEach(function(fw) {
+        var status = assessment.compliance_status[fw.key];
+        var statusHtml = status 
+          ? '<span style="color:var(--success);font-weight:600;">✅ Conforme</span>'
+          : '<span style="color:var(--warning);font-weight:600;">⚠️ Melhorar</span>';
+        var div = document.createElement('div');
+        div.innerHTML = '<div style="font-weight:600;margin-bottom:0.35rem;">' + fw.label + '</div>' + statusHtml;
+        complianceEl.appendChild(div);
+      });
+    }
+
+    // Strengths
+    var strengthsList = document.getElementById('frontend-strengths-list');
+    if (strengthsList) {
+      strengthsList.innerHTML = '';
+      assessment.strengths.slice(0, 10).forEach(function(strength) {
+        var li = document.createElement('li');
+        li.style.cssText = 'padding:0.75rem 0;border-bottom:1px solid var(--border);display:flex;align-items:start;';
+        li.innerHTML = '<span style="color:var(--success);margin-right:0.75rem;font-size:1.25rem;">✓</span><span>' + strength + '</span>';
+        strengthsList.appendChild(li);
+      });
+    }
+
+    // Weaknesses
+    var weaknessesList = document.getElementById('frontend-weaknesses-list');
+    if (weaknessesList) {
+      weaknessesList.innerHTML = '';
+      assessment.weaknesses.slice(0, 10).forEach(function(weakness) {
+        var li = document.createElement('li');
+        li.style.cssText = 'padding:0.75rem 0;border-bottom:1px solid var(--border);display:flex;align-items:start;';
+        li.innerHTML = '<span style="color:var(--warning);margin-right:0.75rem;font-size:1.25rem;">⚠</span><span>' + weakness + '</span>';
+        weaknessesList.appendChild(li);
+      });
+    }
+
+    // Recommendations
+    var recList = document.getElementById('frontend-recommendations-list');
+    if (recList) {
+      recList.innerHTML = '';
+      assessment.recommendations.slice(0, 15).forEach(function(rec) {
+        var li = document.createElement('li');
+        li.style.cssText = 'padding:0.5rem 0;';
+        li.textContent = rec;
+        recList.appendChild(li);
+      });
+    }
+  }
+
+  function exportFrontendReport() {
+    if (!currentFrontendAssessment) {
+      alert('Execute a análise UX primeiro.');
+      return;
+    }
+
+    var token = '';
+    token = window.SoilApp && window.SoilApp.getToken ? window.SoilApp.getToken() : '';
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (!result || !result.ok) {
+          alert('Erro ao gerar relatório: ' + (result ? result.message : 'Erro desconhecido'));
+          return;
+        }
+
+        // Download como arquivo .md
+        var blob = new Blob([result.data.report], { type: 'text/markdown' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'frontend_ux_report_' + new Date().toISOString().split('T')[0] + '.md';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        alert('Relatório UX exportado com sucesso!');
+      })
+      .withFailureHandler(function(error) {
+        alert('Erro ao exportar: ' + error.message);
+      })
+      .apiFrontendMaturityReport(token);
+  }
+
+  // Event Listeners
+  document.addEventListener('DOMContentLoaded', function() {
+    var btnRun = document.getElementById('btn-run-frontend-assessment');
+    if (btnRun) {
+      btnRun.addEventListener('click', runFrontendAssessment);
+    }
+
+    var btnExport = document.getElementById('btn-export-frontend-report');
+    if (btnExport) {
+      btnExport.addEventListener('click', exportFrontendReport);
+    }
+  });
+
+  // Auto-run on route navigation
+  document.addEventListener('route-change', function(e) {
+    if (e.detail && e.detail.route === 'frontend-maturity') {
+      // Opcionalmente executar análise automaticamente
+      // runFrontendAssessment();
+    }
+  });
+
+})();
+</script>
+
+<style>
+/* Alert Banner Component */
+.alert-banner {
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.alert-banner p {
+  font-size: var(--text-sm);
+}
+
+.alert-banner ul {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+</style>

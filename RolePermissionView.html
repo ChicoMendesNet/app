@@ -1,0 +1,80 @@
+<!--
+  @file RolePermissionView.html
+  @description Administração de roles e permissões.
+  @responsabilidades Mantém matriz de permissões por módulo e ação.
+  @integrações RoleRepository, PermissionRepository, AuthorizationService.
+  @dados Roles, Permissions.
+  @segurança Alteração auditada e restrita a ADMIN.
+  @extensão Adicionar escopo por propriedade.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="rolepermission-view" data-view class="panel hidden" data-entity="rolepermission">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">security</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Matriz de Perfis e Permissões</h1>
+        <p class="section-header__subtitle">Controle de acesso granular baseado em papéis (RBAC) e escopos de dados</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary btn-sm" data-action="new-record" data-entity="roles" data-tooltip="Criar novo papel de acesso com permissões" aria-label="Adicionar papel">
+        <i class="material-icons" style="font-size:16px">add</i> Adicionar Papel
+      </button>
+    </div>
+  </div>
+
+  <div class="action-toolbar">
+    <div class="flex items-center gap-2" style="background:var(--gray-50);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.45rem 0.75rem;flex:1;max-width:380px;">
+      <i class="material-icons text-muted" style="font-size:18px">search</i>
+      <input type="search" name="search" data-filter placeholder="Buscar papel, escopo ou permissão…" style="border:none;background:transparent;outline:none;font-size:var(--text-sm);width:100%;color:var(--ink);">
+    </div>
+    <div class="action-toolbar__actions">
+      <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="roles" data-tooltip="Atualizar lista" aria-label="Atualizar lista">
+        <i class="material-icons" style="font-size:16px">refresh</i> Atualizar
+      </button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Papel (Role)</th>
+          <th>Descrição Operacional</th>
+          <th>Escopo Padrão</th>
+          <th>Módulos Permitidos</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row>
+          <td colspan="6">
+            <div class="empty-state">
+              <div class="empty-state__icon">
+                <i class="material-icons">security</i>
+              </div>
+              <p class="empty-state__title">Nenhum papel de permissão criado</p>
+              <p class="empty-state__desc">
+                Papéis definem o que cada perfil pode fazer no sistema (criar, editar, excluir, visualizar). 
+                Configure os papéis antes de adicionar usuários.
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary btn-sm" data-action="new-record" data-entity="roles">
+                  <i class="material-icons" style="font-size:16px">add</i>
+                  Criar Primeiro Papel
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

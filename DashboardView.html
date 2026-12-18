@@ -1,0 +1,81 @@
+<!--
+  @file DashboardView.html
+  @description Painel de indicadores do projeto.
+  @responsabilidades Apresenta KPIs de propriedades, parcelas, amostras, avaliações, fogo e recomendações.
+  @integrações DashboardService via apiDashboard, DashboardCards, DashboardFilters, ChartPanel.
+  @dados Snapshot agregado.
+  @segurança Só mostra dados autorizados.
+  @extensão Adicionar filtros por município, uso e período.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="dashboard-view" data-view class="hidden">
+  <div id="atualizacao-status-dashboard" aria-live="polite"></div>
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon"><i class="material-icons">dashboard</i></div>
+      <div>
+        <h1 class="section-header__title">Painel</h1>
+        <p class="section-header__subtitle">Visão geral do sistema agroflorestal</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-secondary btn-sm" data-action="refresh-dashboard" data-tooltip="Atualizar indicadores do painel" aria-label="Atualizar">
+        <i class="material-icons btn-icon-md">refresh</i> Atualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- Galeria de gráficos: todos os PNGs da pasta do Drive, um abaixo do outro, cada um com uma explicação curta -->
+  <section id="galeria-graficos" class="galeria" aria-labelledby="galeria-titulo">
+    <h2 id="galeria-titulo" class="galeria__titulo">Gráficos do Chico Mendes</h2>
+    <p id="galeria-status" class="galeria__status muted" aria-live="polite">Carregando os gráficos…</p>
+    <div id="galeria-lista" class="galeria__lista"></div>
+  </section>
+
+  <!-- Empty state para novo usuário sem dados -->
+  <div class="empty-state empty-state--large" id="dashboard-empty" style="display:none;">
+    <div class="empty-state__icon">
+      <i class="material-icons">explore</i>
+    </div>
+    <p class="empty-state__title">Bem-vindo ao ChicoMendesNet</p>
+    <p class="empty-state__desc">
+      O painel mostrará indicadores assim que você cadastrar propriedades, parcelas e amostras. 
+      Comece pela aba "Propriedades" no menu lateral para iniciar o monitoramento.
+    </p>
+    <div class="empty-state__actions">
+      <button class="btn btn-primary" data-route="properties">
+        <i class="material-icons btn-icon-lg">park</i>
+        Cadastrar Propriedade
+      </button>
+      <button class="btn btn-ghost btn-sm empty-state__secondary-action" data-route="help">
+        <i class="material-icons btn-icon-md">help_outline</i>
+        Ver Tutorial
+      </button>
+    </div>
+  </div>
+
+  <!-- Dashboard content -->
+  <div id="dashboard-content">
+    <div class="card-grid featured-analyses" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-bottom:var(--space-6)">
+      <button type="button" class="stat-card featured-card featured-btn-brand" data-route="decisions" data-tooltip="Análise multicritério: compara alternativas com matriz de julgamentos pareados" data-tooltip-wrap>
+        <div class="stat-card__icon" style="background:var(--color-brand-light,#e8f5e9);color:var(--color-brand,#2e7d32)"><i class="material-icons">psychology</i></div>
+        <strong class="featured-card-title">AHP-Fuzzy</strong>
+        <span class="stat-card__label featured-card-label">Compare alternativas de plantio ou manejo com vários critérios. Mostra os pesos, avisa quando os julgamentos são inconsistentes e testa se o 1º lugar muda.</span>
+        <span class="badge badge-success" style="align-self:flex-start;margin-top:auto">Abrir análise</span>
+      </button>
+      <button type="button" class="stat-card featured-card featured-btn-warning" data-route="ncasem" data-tooltip="Condições necessárias + modelagem de equações estruturais para gargalos do solo" data-tooltip-wrap>
+        <div class="stat-card__icon" style="background:var(--color-accent-light,#fff8e1);color:var(--color-accent,#f9a825)"><i class="material-icons">hub</i></div>
+        <strong class="featured-card-title">NCA-SEM</strong>
+        <span class="stat-card__label featured-card-label">Condições necessárias (gargalos do solo) e caminhos entre manejo, solo e resiliência. Painel em demonstração: os números ainda não vêm dos dados da comunidade.</span>
+        <span class="badge badge-warning" style="align-self:flex-start;margin-top:auto">Demonstração</span>
+      </button>
+    </div>
+    <?!= include_('DashboardFilters'); ?>
+    <?!= include_('DashboardCards'); ?>
+    <?!= include_('IqsSmafCard'); ?>
+    <?!= include_('ChartPanel'); ?>
+  </div>
+</section>

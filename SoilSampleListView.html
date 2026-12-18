@@ -1,0 +1,96 @@
+<!--
+  @file SoilSampleListView.html
+  @description Lista de amostras de solo.
+  @responsabilidades Filtra por parcela, data e profundidade.
+  @integrações SoilAssessmentService, SoilSampleRepository.
+  @dados SoilSamples.
+  @segurança Filtra propriedade/parcela por escopo.
+  @extensão Adicionar QR code de sample_code.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="soilsample-list-view" data-view="soilsample-list-view" class="hidden" data-entity="soilsample">
+
+  <!-- Cabeçalho da seção -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">science</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Amostras de Solo</h1>
+        <p class="section-header__subtitle">Registro e acompanhamento de coletas e análises laboratoriais</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary" data-action="new-record" data-entity="soil_samples" data-tooltip="Registrar nova coleta de solo" aria-label="Adicionar amostra">
+        <i class="material-icons" style="font-size:18px">add</i>
+        Adicionar Amostra
+      </button>
+    </div>
+  </div>
+
+  <!-- Barra de filtros -->
+  <div class="action-toolbar">
+    <div class="flex items-center gap-3 flex-1">
+      <div class="flex items-center gap-2" style="background:var(--gray-50);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.45rem 0.75rem;flex:1;max-width:360px;">
+        <i class="material-icons text-muted" style="font-size:18px">search</i>
+        <input
+          name="search"
+          data-filter
+          type="search"
+          placeholder="Buscar por código, parcela, data…"
+          style="border:none;background:transparent;outline:none;font-size:var(--text-sm);width:100%;color:var(--ink);"
+          aria-label="Pesquisar amostras de solo"
+        />
+      </div>
+    </div>
+    <div class="action-toolbar__actions">
+      <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="soil_samples" data-tooltip="Atualizar lista" aria-label="Atualizar lista">
+        <i class="material-icons" style="font-size:16px">refresh</i>
+        Atualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- Tabela -->
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th class="sortable">Parcela</th>
+          <th>Data Coleta</th>
+          <th>Prof. (cm)</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row>
+          <td colspan="6">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon">
+                <i class="material-icons">science</i>
+              </div>
+              <p class="empty-state__title">Nenhuma amostra de solo registrada</p>
+              <p class="empty-state__desc">
+                As amostras de solo conectam as análises laboratoriais (química, física, biológica) 
+                às parcelas. Registre a primeira coleta para iniciar o monitoramento.
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="soil_samples">
+                  <i class="material-icons" style="font-size:18px">add</i>
+                  Cadastrar Primeira Amostra
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>

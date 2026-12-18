@@ -1,0 +1,440 @@
+<!--
+  @file CerradoPanelView.html
+  @description Painel do Cerrado em Pé: hectares em pé, carbono, recompensa, saúde e ODS.
+  @responsibilities Mostrar agregados do grupo (PRODUTOR só vê seu grupo), gráficos neon (SEM CIANO), cartões de saúde e ODS.
+  @integrations MoedaKit (CurrencyViewKit), apiCerradoPainel, CerradoPanelService.
+  @data Agregados do painel calculados pelo CerradoPanelService.
+  @security PRODUTOR só vê agregados; Conselho vê lista por gleba. SEM CIANO (nada com verde e azul altos e vermelho baixo).
+  @extension Gráficos temporais e série histórica.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="cerrado-panel-view" data-view class="hidden">
+  
+  <!-- Section Header -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">dashboard</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Cerrado em Pé</h1>
+        <p class="section-header__subtitle">Conservação e restauração remunerada</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-panel-encerrar" data-tooltip="Encerrar programa (Conselho)" aria-label="Encerrar programa" style="display:none">
+        <i class="material-icons btn-icon-md">event_busy</i>
+        Encerrar Programa
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-panel-atualizar" data-tooltip="Atualizar indicadores" aria-label="Atualizar">
+        <i class="material-icons btn-icon-md">refresh</i>
+        Atualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- Empty State para novo usuário sem glebas -->
+  <div class="empty-state empty-state--large" id="cerrado-panel-empty" style="display:none">
+    <div class="empty-state__icon">
+      <i class="material-icons">park</i>
+    </div>
+    <p class="empty-state__title">Bem-vindo ao Cerrado em Pé</p>
+    <p class="empty-state__desc">
+      O painel mostrará indicadores de conservação, carbono e recompensas assim que você cadastrar glebas de vegetação nativa. 
+      Cadastre sua primeira gleba para começar a participar do programa de pagamento por serviços ambientais.
+    </p>
+    <div class="empty-state__actions">
+      <button type="button" class="btn btn-primary" data-route="cerrado-glebas">
+        <i class="material-icons btn-icon-lg">add</i>
+        Cadastrar Primeira Gleba
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm empty-state__secondary-action" data-route="help">
+        <i class="material-icons" style="font-size:16px">help_outline</i>
+        Ver Guia
+      </button>
+    </div>
+  </div>
+
+  <!-- Dashboard Content -->
+  <div id="cerrado-panel-content">
+    
+    <!-- Featured Cards - Ações Principais -->
+    <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-bottom:var(--space-6)">
+      
+      <button type="button" class="stat-card featured-card featured-btn-success" data-route="cerrado-glebas" data-tooltip="Gerenciar glebas de vegetação nativa e áreas em restauração" data-tooltip-wrap>
+        <div class="stat-card__icon" style="background:var(--success-50);color:var(--success)">
+          <i class="material-icons">park</i>
+        </div>
+        <strong class="featured-card-title" id="panel-glebas-titulo">Minhas Glebas</strong>
+        <span class="stat-card__label featured-card-label" id="panel-glebas-desc">Cadastre e gerencie áreas de conservação e restauração elegíveis para remuneração</span>
+        <span class="badge badge-success" style="align-self:flex-start;margin-top:auto">Gerenciar →</span>
+      </button>
+
+      <button type="button" class="stat-card featured-card featured-btn-warning" data-route="cerrado-verificacao" data-tooltip="Verificar permanência das glebas e registrar inventários de carbono" data-tooltip-wrap>
+        <div class="stat-card__icon" style="background:var(--warning-50);color:var(--warning)">
+          <i class="material-icons">fact_check</i>
+        </div>
+        <strong class="featured-card-title" id="panel-verificacao-titulo">Verificar</strong>
+        <span class="stat-card__label featured-card-label" id="panel-verificacao-desc">Pendências de verificação e inventários de carbono</span>
+        <span class="badge badge-warning" style="align-self:flex-start;margin-top:auto" id="panel-verificacao-badge">Abrir →</span>
+      </button>
+
+      <button type="button" class="stat-card featured-card featured-btn-brand" data-route="cerrado-recompensa" data-tooltip="Conferir, aprovar e registrar pagamentos de recompensas" data-tooltip-wrap>
+        <div class="stat-card__icon" style="background:var(--brand-50);color:var(--brand)">
+          <i class="material-icons">paid</i>
+        </div>
+        <strong class="featured-card-title" id="panel-apuracoes-titulo">Apurações</strong>
+        <span class="stat-card__label featured-card-label" id="panel-apuracoes-desc">Recompensas apuradas e fluxo de conferência e pagamento</span>
+        <span class="badge badge-apuracao" id="panel-apuracoes-badge">Abrir →</span>
+      </button>
+
+    </div>
+
+    <!-- Indicadores Principais -->
+    <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:var(--space-6)">
+      
+      <div class="stat-card">
+        <div class="stat-card__icon" style="background:var(--brand-50);color:var(--brand)">
+          <i class="material-icons">park</i>
+        </div>
+        <strong class="stat-card__value" id="panel-hectares-em-pe" style="color:var(--brand)">–</strong>
+        <span class="stat-card__label">Hectares em pé</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-card__icon" style="background:var(--success-50);color:var(--success)">
+          <i class="material-icons">eco</i>
+        </div>
+        <strong class="stat-card__value" id="panel-carbono" style="color:var(--success)">–</strong>
+        <span class="stat-card__label">tCO₂e mantido</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-card__icon" style="background:var(--warning-50);color:var(--warning)">
+          <i class="material-icons">paid</i>
+        </div>
+        <strong class="stat-card__value" id="panel-recompensa" style="color:var(--warning)">–</strong>
+        <span class="stat-card__label">Recompensa (R$)</span>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-card__icon" style="background:var(--info-50);color:var(--info)">
+          <i class="material-icons">landscape</i>
+        </div>
+        <strong class="stat-card__value" id="panel-glebas-qtd" style="color:var(--info)">–</strong>
+        <span class="stat-card__label">Glebas cadastradas</span>
+      </div>
+
+    </div>
+
+    <!-- Gráfico: Carbono por Componente -->
+    <div class="card mb-6">
+      <h2 class="m-0 mb-4" style="color:var(--ink)">Carbono por componente</h2>
+      <div id="panel-grafico-carbono"></div>
+      <p class="text-sm mt-4" style="color:var(--muted)">
+        No Cerrado, a maior parte do carbono está no solo e nas raízes. A biomassa aérea representa apenas uma fração do estoque total.
+      </p>
+    </div>
+
+    <!-- Saúde do Monitoramento -->
+    <div class="card mb-6">
+      <h2 class="m-0 mb-4" style="color:var(--ink)">Saúde do monitoramento</h2>
+      <div class="card-grid" id="panel-saude" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"></div>
+    </div>
+
+    <!-- Recompensa Detalhada -->
+    <div class="card mb-6" id="panel-recompensa-detalhes" style="display:none">
+      <h2 class="m-0 mb-4" style="color:var(--ink)">Recompensa detalhada</h2>
+      <div id="panel-grafico-recompensa"></div>
+      <p id="panel-retidas" class="text-sm m-0 mt-4" style="color:var(--muted)"></p>
+    </div>
+
+    <!-- Contribuição aos ODS -->
+    <div class="card">
+      <h2 class="m-0 mb-4" style="color:var(--ink)">Contribuição aos Objetivos de Desenvolvimento Sustentável</h2>
+      <div id="panel-ods"></div>
+    </div>
+
+  </div>
+  
+</section>
+
+<script>
+(function() {
+  var K = window.MoedaKit;
+  var $ = function(id) { return document.getElementById(id); };
+  var iniciada = false;
+
+  function inicializar() {
+    if (!iniciada) {
+      iniciada = true;
+      $('cerrado-panel-atualizar').addEventListener('click', carregar);
+      
+      // Ligar featured cards a rotas (delegado ao AppClient, mas garantir fallback)
+      var cards = document.querySelectorAll('[data-route]');
+      cards.forEach(function(card) {
+        if (!card.hasAttribute('data-click-bound')) {
+          card.setAttribute('data-click-bound', 'true');
+          card.addEventListener('click', function() {
+            var route = this.getAttribute('data-route');
+            if (route && window.SoilApp && window.SoilApp.route) {
+              window.SoilApp.route(route);
+            }
+          });
+        }
+      });
+    }
+    carregar();
+  }
+
+  function carregar() {
+    K.call('apiCerradoPainel', [{}])
+      .then(function(dados) {
+        if (dados && dados.cerrado_em_pe && dados.cerrado_em_pe.hectares_por_situacao) {
+          mostrarConteudo();
+          desenhar(dados);
+        } else {
+          mostrarEmptyState();
+        }
+      })
+      .catch(function(e) { 
+        // Se o erro é "sem glebas", mostrar empty state
+        if (e && e.message && e.message.indexOf('sem glebas') !== -1) {
+          mostrarEmptyState();
+        } else {
+          toast((e && e.message) || 'Erro ao carregar painel.', 'error'); 
+        }
+      });
+  }
+
+  function mostrarEmptyState() {
+    $('cerrado-panel-empty').style.display = 'block';
+    $('cerrado-panel-content').style.display = 'none';
+  }
+
+  function mostrarConteudo() {
+    $('cerrado-panel-empty').style.display = 'none';
+    $('cerrado-panel-content').style.display = 'block';
+  }
+
+  function desenhar(dados) {
+    if (!dados) return;
+    
+    // Glebas
+    var glebas = dados.cerrado_em_pe.glebas_qtd || 0;
+    $('panel-glebas-qtd').textContent = glebas;
+    $('panel-glebas-desc').textContent = glebas === 0 
+      ? 'Cadastre e gerencie áreas de conservação e restauração elegíveis para remuneração'
+      : glebas + ' gleba(s) cadastrada(s)';
+    
+    // Hectares em pé
+    var emPe = dados.cerrado_em_pe.hectares_por_situacao.em_pe || 0;
+    $('panel-hectares-em-pe').textContent = K.fmt(emPe, 2) + ' ha';
+
+    // Carbono
+    var estoque = dados.cerrado_em_pe.estoque_mantido;
+    var carbono = estoque.tco2e || 0;
+    $('panel-carbono').textContent = K.fmt(carbono, 0);
+
+    // Recompensa
+    var recompensa = dados.recompensa.direito_centavos || 0;
+    $('panel-recompensa').textContent = 'R$ ' + K.fmt(recompensa / 100, 2);
+
+    // Atualizar badges dos featured cards com contadores
+    var pendencias = dados.saude.pendencias_verificacao_qtd || 0;
+    if (pendencias > 0) {
+      $('panel-verificacao-badge').textContent = pendencias + ' pendência(s) →';
+      $('panel-verificacao-badge').className = 'badge badge-warning';
+    }
+    
+    var apuracoes = dados.recompensa.apuracoes_qtd || 0;
+    if (apuracoes > 0) {
+      $('panel-apuracoes-desc').textContent = apuracoes + ' apuração(ões) em fluxo';
+    }
+
+    // Gráfico de carbono por componente
+    desenharGraficoCarbono(estoque);
+
+    // Saúde
+    desenharSaude(dados.saude);
+
+    // Recompensa detalhes (só se houver programa)
+    var rec = dados.recompensa;
+    if (rec.direito_centavos || rec.pago_centavos || rec.retidas_qtd) {
+      $('panel-recompensa-detalhes').style.display = 'block';
+      desenharGraficoRecompensa(rec);
+      // Apuração retida não tem valor calculado: mostra quantas são e por quê, nunca R$ 0,00.
+      var motivos = (rec.motivos_retencao || []).map(function(m) { 
+        return m.quantidade + ' × ' + m.motivo; 
+      }).join('; ');
+      $('panel-retidas').textContent = rec.retidas_qtd 
+        ? rec.retidas_qtd + ' apuração(ões) retida(s): ' + motivos + '.' 
+        : '';
+    }
+
+    // ODS
+    desenharODS(dados.ods);
+  }
+
+  function desenharGraficoCarbono(estoque) {
+    var itens = [
+      { label: 'Aérea', value: (estoque.agb_kgC || 0) * 44 / 12 / 1000 },
+      { label: 'Raízes', value: (estoque.bgb_kgC || 0) * 44 / 12 / 1000 },
+      { label: 'Solo', value: (estoque.soc_kgC || 0) * 44 / 12 / 1000 }
+    ];
+    K.barChart($('panel-grafico-carbono'), 'Estoque mantido (tCO₂e)', itens, 'tCO₂e');
+  }
+
+  function desenharGraficoRecompensa(rec) {
+    var itens = [
+      { label: 'Direito', value: rec.direito_centavos / 100 },
+      { label: 'Pago', value: rec.pago_centavos / 100 },
+      { label: 'Reserva', value: rec.reserva_centavos / 100 }
+    ];
+    K.barChart($('panel-grafico-recompensa'), 'Recompensa por estado (R$)', itens, 'R$');
+  }
+
+  function desenharSaude(saude) {
+    var alvo = K.limpa($('panel-saude'));
+    ['integridade', 'cobertura', 'transparencia', 'adocao'].forEach(function(k) {
+      var v = saude[k + '_pct'];
+      var cor = v >= 80 ? 'var(--brand)' : v >= 60 ? 'var(--warning)' : 'var(--danger)';
+      var titulo = k === 'integridade' ? 'Integridade' : 
+                   k === 'cobertura' ? 'Cobertura' : 
+                   k === 'transparencia' ? 'Transparência' : 'Adoção';
+      var desc = k === 'integridade' ? 'Registros sem quarentena' : 
+                 k === 'cobertura' ? 'Área com verificação' : 
+                 k === 'transparencia' ? 'Fatores com fonte' : 'Pendências no prazo';
+      
+      var card = K.el('div', { cls: 'stat-card' }, [
+        K.el('div', { 
+          text: v + '%', 
+          attrs: { style: 'font-size:2rem;font-weight:700;color:' + cor + ';margin-bottom:0.5rem' } 
+        }),
+        K.el('div', { 
+          text: titulo, 
+          attrs: { style: 'font-size:0.9rem;font-weight:600;margin-bottom:0.25rem' } 
+        }),
+        K.el('div', { 
+          text: desc, 
+          attrs: { style: 'font-size:0.85rem;color:var(--muted)' } 
+        })
+      ]);
+      alvo.appendChild(card);
+    });
+  }
+
+  function desenharODS(ods) {
+    var alvo = K.limpa($('panel-ods'));
+    
+    // ODS 15
+    var ods15 = K.el('div', { 
+      cls: 'card',
+      attrs: { style: 'background:var(--brand-50);border:1px solid var(--border);margin-bottom:1rem' } 
+    }, [
+      K.el('h3', { 
+        text: 'ODS 15 - Vida Terrestre', 
+        attrs: { style: 'color:var(--brand);margin:0 0 0.5rem;font-size:1.1rem' } 
+      }),
+      K.el('p', { 
+        text: ods.ods_15.valor_pct + '% da área das propriedades com vegetação nativa em pé', 
+        attrs: { style: 'margin:0.5rem 0;font-weight:600' } 
+      }),
+      K.el('p', { 
+        text: ods.ods_15.descricao, 
+        attrs: { style: 'color:var(--muted);font-size:0.9rem;margin:0' } 
+      })
+    ]);
+    alvo.appendChild(ods15);
+    
+    // ODS 13
+    var ods13 = K.el('div', { 
+      cls: 'card',
+      attrs: { style: 'background:var(--success-50);border:1px solid var(--border)' } 
+    }, [
+      K.el('h3', { 
+        text: 'ODS 13 - Ação contra a Mudança Global do Clima', 
+        attrs: { style: 'color:var(--success);margin:0 0 0.5rem;font-size:1.1rem' } 
+      }),
+      K.el('p', { 
+        text: K.fmt(ods.ods_13.valor_tco2e, 0) + ' tCO₂e mantido e incrementado', 
+        attrs: { style: 'margin:0.5rem 0;font-weight:600' } 
+      }),
+      K.el('p', { 
+        text: 'Mantido: ' + K.fmt(ods.ods_13.carbono_mantido_tco2e, 0) + ' tCO₂e · Incremento: ' + K.fmt(ods.ods_13.incremento_tco2e, 2) + ' tCO₂e', 
+        attrs: { style: 'font-size:0.9rem;color:var(--muted);margin:0.5rem 0' } 
+      }),
+      K.el('p', { 
+        text: ods.ods_13.descricao, 
+        attrs: { style: 'color:var(--muted);font-size:0.9rem;margin:0' } 
+      })
+    ]);
+    alvo.appendChild(ods13);
+  }
+
+  function toast(msg, tipo) {
+    if (window.SoilApp && window.SoilApp.toast) {
+      window.SoilApp.toast(msg, tipo);
+    } else {
+      console.log('[Toast ' + tipo + '] ' + msg);
+    }
+  }
+
+  function encerrarPrograma() {
+    var programId = prompt('Informe o ID do programa a encerrar:\n\n(Esta ação é irreversível e só pode ser feita pelo Conselho)');
+    if (!programId || !programId.trim()) return;
+    
+    var confirma = confirm(
+      'ATENÇÃO: Encerrar o programa ' + programId + '?\n\n' +
+      'Esta ação irá:\n' +
+      '• Calcular a reserva liberada de cada apuração paga\n' +
+      '• Impedir novas apurações neste programa\n' +
+      '• Permitir o repasse da reserva liberada\n\n' +
+      'O programa não deve ter apurações conferidas ou aprovadas pendentes de pagamento.\n\n' +
+      'Confirma o encerramento?'
+    );
+    if (!confirma) return;
+    
+    K.call('apiCerradoEncerrarPrograma', [programId.trim()])
+      .then(function(r) {
+        toast('Programa encerrado. ' + (r.data && r.data.total_claims || 0) + ' apurações processadas.', 'success');
+        carregar();
+      })
+      .catch(function(e) {
+        toast('Erro ao encerrar programa: ' + (e.message || ''), 'error');
+      });
+  }
+
+  function inicializar() {
+    if (document.getElementById('cerrado-panel-atualizar').hasAttribute('data-inicializado')) return;
+    document.getElementById('cerrado-panel-atualizar').setAttribute('data-inicializado', 'true');
+    document.getElementById('cerrado-panel-atualizar').addEventListener('click', carregar);
+    
+    // Botão de encerrar programa (só para Conselho)
+    var btnEncerrar = document.getElementById('cerrado-panel-encerrar');
+    if (btnEncerrar) {
+      btnEncerrar.addEventListener('click', encerrarPrograma);
+      // Verifica se tem permissão cerrado.council
+      K.call('apiWhoami', [])
+        .then(function(r) {
+          if (r && r.data && r.data.permissions && r.data.permissions.indexOf('cerrado.council') !== -1) {
+            btnEncerrar.style.display = '';
+          }
+        })
+        .catch(function() {});
+    }
+    
+    carregar();
+  }
+
+  // Inicializar quando a rota mudar
+  document.addEventListener('route-changed', function(e) {
+    if (e && e.detail === 'cerrado-painel') {
+      inicializar();
+    }
+  });
+})();
+</script>

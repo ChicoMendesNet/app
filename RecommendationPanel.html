@@ -1,0 +1,82 @@
+<!--
+  @file RecommendationPanel.html
+  @description Painel de recomendações de manejo e recuperação.
+  @responsabilidades Propõe cobertura, compostagem, redução de revolvimento, SAF, monitoramento e educação em solos.
+  @integrações RecommendationRepository, RecommendationService (via apiRecommendationsPrioritized), RecommendationContract, AppClient (rota recommendations).
+  @dados Recommendations (gravadas) e recomendações geradas na hora, em quatro blocos.
+  @segurança Recomendações são explicáveis e não substituem técnico/legal.
+  @extensão Adicionar workflow de aprovação.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="recommendationpanel-view" data-view class="panel hidden" data-entity="recommendationpanel">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon" style="background:var(--accent-50);color:var(--accent)">
+        <i class="material-icons">lightbulb</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Recomendações Agroecológicas e de Recuperação</h1>
+        <p class="section-header__subtitle">Diretrizes automáticas e explicáveis com base nas análises de solo, IQV e histórico de fogo</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary btn-sm" data-action="new-record" data-entity="recommendations">
+        <i class="material-icons" style="font-size:16px">add</i> Nova Recomendação
+      </button>
+    </div>
+  </div>
+
+  <h2>Recomendações geradas</h2>
+  <p class="muted">Calculadas na hora a partir dos dados do escopo. Cada uma traz quatro blocos: por que, o que sustenta, o que pode mudar e como acompanhar. Faixas e prazos sem fonte aparecem como proposta operacional a validar em campo.</p>
+  <div class="card form-grid">
+    <div class="form-group"><label class="form-label" for="recommendation-property">Propriedade (opcional)</label><select id="recommendation-property" class="form-control" name="property_id" data-ref="properties"></select></div>
+    <div class="form-group" style="align-self:end"><button type="button" class="btn btn-primary" data-action="generate-recommendations">Gerar recomendações</button></div>
+  </div>
+  <div id="recommendation-generated" class="muted" aria-live="polite">Escolha a propriedade (ou deixe em branco) e gere as recomendações.</div>
+
+  <h2>Recomendações gravadas</h2>
+  <div class="action-toolbar">
+    <div class="flex items-center gap-2" style="background:var(--gray-50);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.45rem 0.75rem;flex:1;max-width:380px;">
+      <i class="material-icons text-muted" style="font-size:18px">search</i>
+      <input type="search" name="search" data-filter placeholder="Buscar por talhão, prática sugerida ou prioridade…" style="border:none;background:transparent;outline:none;font-size:var(--text-sm);width:100%;color:var(--ink);">
+    </div>
+    <div class="action-toolbar__actions">
+      <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="recommendations">
+        <i class="material-icons" style="font-size:16px">refresh</i> Atualizar
+      </button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th class="sortable">Talhão / Área</th>
+          <th>Prática Recomendada</th>
+          <th>Justificativa Técnica / Gatilho</th>
+          <th>Prioridade</th>
+          <th>Status</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr>
+          <td colspan="7">
+            <div class="empty-state" style="padding:var(--space-8)">
+              <div class="empty-state__icon">
+                <i class="material-icons">lightbulb</i>
+              </div>
+              <p class="empty-state__title">Nenhuma recomendação pendente</p>
+              <p class="empty-state__desc">As recomendações são calculadas com base nas amostras de solo, avaliações visuais e eventos de fogo.</p>
+              <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="recommendations">Atualizar Recomendações</button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

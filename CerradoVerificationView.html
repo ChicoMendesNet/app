@@ -1,0 +1,591 @@
+<!--
+  @file CerradoVerificationView.html
+  @description Verificação de permanência do Cerrado em Pé: pendências de visita, registro de verificação e de inventário, e liberação de quarentena.
+  @responsabilidades Listar as glebas que esperam visita (as mais antigas primeiro); registrar verificação (em pé, perda parcial, perda total); registrar inventário de biomassa com incerteza; listar a quarentena e liberar com justificativa.
+  @integrations AppClient (route-changed, SoilApp.callServer e toast), apiCerradoPendenciasVerificacao, apiList (native_areas), apiCerradoVerificacaoRegistrar, apiCerradoInventarioRegistrar, apiCerradoQuarentena, apiCerradoLiberarGleba.
+  @security Quem pode verificar, inventariar e liberar é conferido no servidor (técnico do grupo ou verificador, nunca a parte da gleba). A tela envia só o que o servidor pede: área mantida em m² (em pé = gleba inteira, perda total = 0), incerteza obrigatória, justificativa de 10 caracteres. Sem innerHTML com dado do servidor. Sem ciano.
+  @extension Inventário por parcelas de árvores (parcelas_arvores): formulário com lista de árvores (DAP, altura, situação) e equação alométrica vigente.
+-->
+<section id="cerrado-verification-view" data-view class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon" ><i class="material-icons">fact_check</i></div>
+      <div>
+        <h1 class="section-header__title">Verificar</h1>
+        <p class="section-header__subtitle">Permanência e inventários</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button type="button" class="btn btn-primary btn-sm" id="cerrado-verification-nova">+ Verificação</button>
+      <button type="button" class="btn btn-primary btn-sm" id="cerrado-verification-inventario">+ Inventário AGB</button>
+      <button type="button" class="btn btn-primary btn-sm" id="cerrado-verification-inventario-arvores">+ Inventário Árvores</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-verification-quarentena">Ver Quarentena</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-verification-atualizar">Atualizar</button>
+    </div>
+  </div>
+
+  <div id="cerrado-verification-aviso" class="alert-banner hidden" role="status"></div>
+  <div id="cerrado-verification-content" class="card">
+    <h2>Pendências de verificação</h2>
+    <p style="color:var(--muted)">Glebas ordenadas por tempo sem visita (as mais antigas primeiro).</p>
+    <div id="cerrado-verification-lista"></div>
+  </div>
+
+  <!-- Formulário: registrar verificação -->
+  <div id="cerrado-verificacao-form-wrap" class="card hidden mt-8">
+    <h2>Registrar verificação</h2>
+    <form id="cerrado-verificacao-form" autocomplete="off">
+      <div class="form-grid" style="max-width:600px">
+        <div class="form-group">
+          <label for="verif-area">Gleba *</label>
+          <select id="verif-area" required style="font-size:16px"></select>
+        </div>
+        <div class="form-group">
+          <label for="verif-date">Data da verificação *</label>
+          <input id="verif-date" type="date" required style="font-size:16px">
+        </div>
+        <div class="form-group">
+          <label for="verif-method">Método *</label>
+          <select id="verif-method" required style="font-size:16px">
+            <option value="visita_campo">Visita em campo</option>
+            <option value="foto_georreferenciada">Foto georreferenciada</option>
+            <option value="imagem_satelite">Imagem de satélite</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="verif-result">Resultado *</label>
+          <select id="verif-result" required style="font-size:16px">
+            <option value="">Escolha...</option>
+            <option value="em_pe">Em pé (a gleba inteira continua de pé)</option>
+            <option value="perda_parcial">Perda parcial (degradação, corte seletivo)</option>
+            <option value="perda_total">Perda total (corte raso, conversão)</option>
+          </select>
+        </div>
+        <div class="form-group" id="verif-area-mantida-wrap" style="display:none">
+          <label for="verif-area-mantida">Área que continua de pé (m²) *</label>
+          <input id="verif-area-mantida" type="text" inputmode="decimal" style="font-size:16px">
+          <small class="form-hint">Maior que zero e menor que a área da gleba</small>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label style="display:flex;align-items:center;gap:0.5rem">
+            <input type="checkbox" id="verif-fogo" style="width:auto;height:22px">
+            <span>Fogo não autorizado detectado</span>
+          </label>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label for="verif-notes">Observações</label>
+          <textarea id="verif-notes" rows="3" style="font-size:16px"></textarea>
+        </div>
+      </div>
+      <div class="moeda-acoes">
+        <button type="submit" class="btn btn-primary" style="min-height:44px">Registrar verificação</button>
+        <button type="button" class="btn btn-secondary" id="verif-cancelar">Cancelar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Formulário: registrar inventário de biomassa -->
+  <div id="cerrado-inventario-form-wrap" class="card hidden mt-8">
+    <h2>Registrar inventário de biomassa</h2>
+    <form id="cerrado-inventario-form" autocomplete="off">
+      <div class="form-grid" style="max-width:600px">
+        <div class="form-group">
+          <label for="inv-area">Gleba *</label>
+          <select id="inv-area" required style="font-size:16px"></select>
+        </div>
+        <div class="form-group">
+          <label for="inv-date">Data do inventário *</label>
+          <input id="inv-date" type="date" required style="font-size:16px">
+        </div>
+        <div class="form-group">
+          <label for="inv-agb">Biomassa aérea seca (kg/ha) *</label>
+          <input id="inv-agb" type="text" inputmode="decimal" required style="font-size:16px">
+          <small class="form-hint">Valor por hectare, do laudo. Maior que zero</small>
+        </div>
+        <div class="form-group">
+          <label for="inv-uncertainty">Incerteza do valor (%) *</label>
+          <input id="inv-uncertainty" type="text" inputmode="decimal" required style="font-size:16px">
+          <small class="form-hint">De 0 a 100. A faixa de carbono e o pagamento conservador dependem dela</small>
+        </div>
+      </div>
+      <div class="moeda-acoes">
+        <button type="submit" class="btn btn-primary" style="min-height:44px">Registrar inventário</button>
+        <button type="button" class="btn btn-secondary" id="inv-cancelar">Cancelar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Formulário: inventário por parcelas de árvores -->
+  <div id="cerrado-inventario-arvores-wrap" class="card hidden mt-8">
+    <h2>Inventário por parcelas de árvores</h2>
+    <p style="color:var(--muted)" class="mb-4">Medição por DAP e altura, com equação alométrica.</p>
+    <form id="cerrado-inventario-arvores-form" autocomplete="off">
+      <div class="form-grid" style="max-width:700px">
+        <div class="form-group">
+          <label for="inv-arv-area">Gleba de restauração *</label>
+          <select id="inv-arv-area" required style="font-size:16px"></select>
+        </div>
+        <div class="form-group">
+          <label for="inv-arv-date">Data do inventário *</label>
+          <input id="inv-arv-date" type="date" required style="font-size:16px">
+        </div>
+        <div class="form-group">
+          <label for="inv-arv-parcelas">Número de parcelas *</label>
+          <input id="inv-arv-parcelas" type="number" min="1" required style="font-size:16px">
+        </div>
+        <div class="form-group">
+          <label for="inv-arv-area-parcela">Área de cada parcela (m²) *</label>
+          <input id="inv-arv-area-parcela" type="number" min="1" required style="font-size:16px">
+          <small class="form-hint">Exemplo: 100 m² (parcela de 10m × 10m)</small>
+        </div>
+        <div class="form-group">
+          <label for="inv-arv-equacao">Equação alométrica *</label>
+          <select id="inv-arv-equacao" required style="font-size:16px">
+            <option value="">Escolha...</option>
+            <option value="CHAVE_2014">Chave et al. 2014 (tropical úmido)</option>
+            <option value="BROWN_1997">Brown 1997 (tropical seco)</option>
+            <option value="REZENDE_2006">Rezende et al. 2006 (Cerrado)</option>
+          </select>
+          <small class="form-hint">A equação deve estar cadastrada e vigente</small>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label for="inv-arv-medidor">Medido por</label>
+          <input id="inv-arv-medidor" type="text" maxlength="200" style="font-size:16px">
+          <small class="form-hint">Nome da pessoa ou equipe que mediu</small>
+        </div>
+      </div>
+      
+      <h3 class="mt-6 mb-3">Árvores medidas</h3>
+      <p style="color:var(--muted)" class="mb-4">Adicione cada árvore com DAP e altura. Árvores mortas ou cortadas não contam para o estoque.</p>
+      
+      <div class="form-grid form-grid-tree p-4 mb-4">
+        <div class="form-group">
+          <label for="arv-especie">Espécie</label>
+          <input id="arv-especie" type="text" maxlength="200" style="font-size:16px" placeholder="Nome popular ou científico">
+        </div>
+        <div class="form-group">
+          <label for="arv-dap">DAP (cm) *</label>
+          <input id="arv-dap" type="text" inputmode="decimal" required style="font-size:16px">
+          <small class="form-hint">Diâmetro à altura do peito</small>
+        </div>
+        <div class="form-group">
+          <label for="arv-altura">Altura (m) *</label>
+          <input id="arv-altura" type="text" inputmode="decimal" required style="font-size:16px">
+        </div>
+        <div class="form-group">
+          <label for="arv-situacao">Situação *</label>
+          <select id="arv-situacao" required style="font-size:16px">
+            <option value="viva">Viva</option>
+            <option value="morta">Morta</option>
+            <option value="cortada">Cortada</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <button type="button" class="btn btn-primary btn-sm" id="arv-adicionar" style="min-height:44px">+ Adicionar árvore</button>
+        </div>
+      </div>
+      
+      <div id="arvores-lista" class="my-4"></div>
+      <p id="arvores-contador" class="text-sm mb-4" style="color:var(--muted)">Nenhuma árvore adicionada ainda.</p>
+      
+      <div class="moeda-acoes">
+        <button type="submit" class="btn btn-primary" style="min-height:44px">Registrar inventário</button>
+        <button type="button" class="btn btn-secondary" id="inv-arv-cancelar">Cancelar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Lista: glebas em quarentena -->
+  <div id="cerrado-quarentena-wrap" class="card hidden mt-8">
+    <h2>Glebas em quarentena</h2>
+    <p style="color:var(--muted)">Aguardando conferência técnica da coordenada.</p>
+    <div id="cerrado-quarentena-lista"></div>
+  </div>
+</section>
+
+<script>
+(function() {
+  var $ = function(id) { return document.getElementById(id); };
+  var iniciada = false;
+  var glebas = [];
+
+  function aviso(msg, tipo) {
+    var el = $('cerrado-verification-aviso');
+    el.textContent = msg;
+    el.className = 'alert-banner alert-banner-' + tipo;
+  }
+
+  function limpaAviso() { $('cerrado-verification-aviso').className = 'alert-banner hidden'; }
+
+  function toast(msg, tipo) {
+    if (window.SoilApp && window.SoilApp.toast) window.SoilApp.toast(msg, tipo);
+  }
+
+  function callServer(name, args, opts) {
+    return window.SoilApp ? window.SoilApp.callServer(name, args, opts) : Promise.reject(new Error('App não inicializado'));
+  }
+
+  function hoje() { return new Date().toISOString().slice(0, 10); }
+
+  /** 2026-08-01 -> 01/08/2026 (formato da HelpView), sem passar por Date para não deslocar o fuso. */
+  function dataBr(iso) {
+    var p = String(iso || '').slice(0, 10).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(iso || '');
+  }
+
+  function numero(texto) { return parseFloat(String(texto || '').replace(',', '.')); }
+
+  function mostra(id, visivel) { $(id).classList[visivel ? 'remove' : 'add']('hidden'); }
+
+  // ---------- pendências
+
+  function desenhar(pendencias) {
+    var lista = $('cerrado-verification-lista');
+    lista.textContent = '';
+    if (!pendencias.length) {
+      var vazio = document.createElement('p');
+      vazio.textContent = 'Nenhuma pendência no momento.';
+      lista.appendChild(vazio);
+      return;
+    }
+    pendencias.forEach(function(p) {
+      var cartao = document.createElement('div');
+      cartao.className = 'card';
+      cartao.style.cssText = 'background:var(--surface);border:1px solid var(--warning);margin-bottom:1rem';
+      var titulo = document.createElement('h3');
+      titulo.style.color = 'var(--warning)';
+      titulo.textContent = p.area_nome;
+      cartao.appendChild(titulo);
+      var info = document.createElement('p');
+      info.style.color = 'var(--muted)';
+      info.textContent = p.ultima_verificacao
+        ? p.dias_sem_verificacao + ' dias sem visita (última em ' + dataBr(p.ultima_verificacao) + ')'
+        : p.dias_sem_verificacao + ' dias aguardando a primeira visita';
+      cartao.appendChild(info);
+      if (p.visita_da_seca && p.janela_seca) {
+        var seca = document.createElement('p');
+        seca.style.color = 'var(--warning)';
+        seca.textContent = 'Visita da seca: época de maior risco de fogo (' + dataBr(p.janela_seca.inicio) + ' a ' +
+          dataBr(p.janela_seca.fim) + '). Falta uma verificação desde o início desse período.';
+        cartao.appendChild(seca);
+      }
+      lista.appendChild(cartao);
+    });
+  }
+
+  function carregar() {
+    limpaAviso();
+    // Sem groupId, o servidor usa o grupo do usuário.
+    callServer('apiCerradoPendenciasVerificacao', [{}], { quiet: true, silent: true })
+      .then(function(r) { desenhar((r && r.data) || []); })
+      .catch(function(e) { aviso((e && e.message) || 'Erro ao carregar as pendências.', 'danger'); });
+  }
+
+  // ---------- glebas nos seletores (todas as do grupo, não só as pendentes)
+
+  function carregarGlebas(selectId) {
+    callServer('apiList', ['native_areas', { status: 'ativa' }, { pageSize: 200 }], { quiet: true, silent: true })
+      .then(function(r) {
+        var d = r && r.data;
+        glebas = Array.isArray(d) ? d : ((d && d.rows) || []);
+        var sel = $(selectId);
+        sel.textContent = '';
+        var primeira = document.createElement('option');
+        primeira.value = '';
+        primeira.textContent = 'Escolha...';
+        sel.appendChild(primeira);
+        glebas.forEach(function(g) {
+          var opt = document.createElement('option');
+          opt.value = g.id;
+          opt.textContent = g.name + ' (' + g.area_ha + ' ha)';
+          sel.appendChild(opt);
+        });
+      })
+      .catch(function(e) { aviso('Erro ao carregar as glebas: ' + ((e && e.message) || ''), 'warning'); });
+  }
+
+  function glebaPorId(id) {
+    return glebas.filter(function(g) { return String(g.id) === String(id); })[0] || null;
+  }
+
+  // ---------- verificação
+
+  function salvarVerificacao(e) {
+    e.preventDefault();
+    limpaAviso();
+    var gleba = glebaPorId($('verif-area').value);
+    var resultado = $('verif-result').value;
+    if (!gleba || !resultado) { aviso('Escolha a gleba e o resultado.', 'warning'); return; }
+
+    // O servidor exige a área mantida em todos os resultados: em pé = gleba inteira; perda total = 0; perda parcial = o que a pessoa mediu.
+    var totalM2 = Math.round(Number(gleba.area_ha) * 10000);
+    var mantida = totalM2;
+    if (resultado === 'perda_total') mantida = 0;
+    if (resultado === 'perda_parcial') {
+      mantida = Math.round(numero($('verif-area-mantida').value));
+      if (!(mantida > 0 && mantida < totalM2)) { aviso('A área que continua de pé deve ser maior que zero e menor que ' + totalM2 + ' m².', 'warning'); return; }
+    }
+
+    var dados = {
+      area_id: gleba.id,
+      check_date: $('verif-date').value,
+      method: $('verif-method').value,
+      result: resultado,
+      area_mantida_m2: mantida,
+      fogo_nao_autorizado: $('verif-fogo').checked === true,
+      notes: $('verif-notes').value || ''
+    };
+    callServer('apiCerradoVerificacaoRegistrar', [dados], { quiet: true, silent: true })
+      .then(function(r) {
+        toast(r.data && r.data.duplicado ? 'Essa verificação já estava registrada.' : 'Verificação registrada.', 'success');
+        mostra('cerrado-verificacao-form-wrap', false);
+        $('cerrado-verificacao-form').reset();
+        carregar();
+      })
+      .catch(function(err) { aviso('Erro ao registrar a verificação: ' + ((err && err.message) || ''), 'danger'); });
+  }
+
+  // ---------- inventário
+
+  function salvarInventario(e) {
+    e.preventDefault();
+    limpaAviso();
+    var agb = numero($('inv-agb').value);
+    var incerteza = numero($('inv-uncertainty').value);
+    if (!($('inv-area').value)) { aviso('Escolha a gleba.', 'warning'); return; }
+    if (!(agb > 0)) { aviso('A biomassa deve ser maior que zero.', 'warning'); return; }
+    if (!(incerteza >= 0 && incerteza <= 100)) { aviso('A incerteza deve estar entre 0 e 100.', 'warning'); return; }
+
+    var dados = {
+      area_id: $('inv-area').value,
+      inventory_date: $('inv-date').value,
+      method: 'agb_informado',
+      agb_kg_ha: agb,
+      uncertainty_pct: incerteza
+    };
+    callServer('apiCerradoInventarioRegistrar', [dados], { quiet: true, silent: true })
+      .then(function(r) {
+        toast(r.data && r.data.duplicado ? 'Esse inventário já estava registrado.' : 'Inventário registrado.', 'success');
+        mostra('cerrado-inventario-form-wrap', false);
+        $('cerrado-inventario-form').reset();
+      })
+      .catch(function(err) { aviso('Erro ao registrar o inventário: ' + ((err && err.message) || ''), 'danger'); });
+  }
+
+  // ---------- inventário por árvores
+
+  var arvores = [];
+
+  function adicionarArvore() {
+    var esp = $('arv-especie').value.trim();
+    var dap = numero($('arv-dap').value);
+    var altura = numero($('arv-altura').value);
+    var sit = $('arv-situacao').value;
+    if (!(dap > 0) || !(altura > 0)) { aviso('DAP e altura devem ser maiores que zero.', 'warning'); return; }
+    arvores.push({ especie: esp || 'Não informada', dap_cm: dap, altura_m: altura, situacao: sit });
+    $('arv-especie').value = '';
+    $('arv-dap').value = '';
+    $('arv-altura').value = '';
+    $('arv-situacao').value = 'viva';
+    mostrarListaArvores();
+  }
+
+  function removerArvore(idx) {
+    arvores.splice(idx, 1);
+    mostrarListaArvores();
+  }
+
+  function mostrarListaArvores() {
+    var lista = $('arvores-lista');
+    var contador = $('arvores-contador');
+    lista.textContent = '';
+    if (!arvores.length) {
+      contador.textContent = 'Nenhuma árvore adicionada ainda.';
+      return;
+    }
+    var vivas = arvores.filter(function(a) { return a.situacao === 'viva'; }).length;
+    contador.textContent = arvores.length + ' árvore(s) medida(s), ' + vivas + ' viva(s)';
+    
+    var tabela = document.createElement('table');
+    tabela.className = 'data-table-enhanced';
+    tabela.style.fontSize = '0.9rem';
+    var thead = document.createElement('thead');
+    var tr = document.createElement('tr');
+    ['Espécie', 'DAP (cm)', 'Altura (m)', 'Situação', ''].forEach(function(t) {
+      var th = document.createElement('th');
+      th.textContent = t;
+      tr.appendChild(th);
+    });
+    thead.appendChild(tr);
+    tabela.appendChild(thead);
+    
+    var tbody = document.createElement('tbody');
+    arvores.forEach(function(a, idx) {
+      var tr2 = document.createElement('tr');
+      [a.especie, a.dap_cm.toFixed(1), a.altura_m.toFixed(1), a.situacao].forEach(function(val) {
+        var td = document.createElement('td');
+        td.textContent = val;
+        tr2.appendChild(td);
+      });
+      var tdAcao = document.createElement('td');
+      var btnRem = document.createElement('button');
+      btnRem.type = 'button';
+      btnRem.className = 'btn btn-ghost btn-sm';
+      btnRem.innerHTML = '<i class="material-icons" style="font-size:16px">delete</i>';
+      btnRem.addEventListener('click', function() { removerArvore(idx); });
+      tdAcao.appendChild(btnRem);
+      tr2.appendChild(tdAcao);
+      tbody.appendChild(tr2);
+    });
+    tabela.appendChild(tbody);
+    lista.appendChild(tabela);
+  }
+
+  function salvarInventarioArvores(e) {
+    e.preventDefault();
+    limpaAviso();
+    if (!arvores.length) { aviso('Adicione pelo menos uma árvore.', 'warning'); return; }
+    
+    var dados = {
+      area_id: $('inv-arv-area').value,
+      inventory_date: $('inv-arv-date').value,
+      method: 'parcelas_arvores',
+      plot_count: parseInt($('inv-arv-parcelas').value, 10),
+      plot_area_m2: parseInt($('inv-arv-area-parcela').value, 10),
+      equation_code: $('inv-arv-equacao').value,
+      trees: arvores,
+      measured_by: $('inv-arv-medidor').value || ''
+    };
+    
+    callServer('apiCerradoInventarioRegistrar', [dados], { quiet: true, silent: true })
+      .then(function(r) {
+        var msg = r.data && r.data.duplicado ? 'Esse inventário já estava registrado.' : 'Inventário por árvores registrado.';
+        if (r.data && r.data.alertas && r.data.alertas.length) {
+          msg += '\n\nAlertas: ' + r.data.alertas.map(function(al) { return al.mensagem; }).join(', ');
+        }
+        toast(msg, 'success');
+        mostra('cerrado-inventario-arvores-wrap', false);
+        $('cerrado-inventario-arvores-form').reset();
+        arvores = [];
+        mostrarListaArvores();
+      })
+      .catch(function(err) { aviso('Erro ao registrar o inventário: ' + ((err && err.message) || ''), 'danger'); });
+  }
+
+  // ---------- quarentena
+
+  function carregarQuarentena() {
+    callServer('apiCerradoQuarentena', [{}], { quiet: true, silent: true })
+      .then(function(r) {
+        var itens = (r.data && r.data.glebas) || [];
+        var lista = $('cerrado-quarentena-lista');
+        lista.textContent = '';
+        if (!itens.length) {
+          var vazio = document.createElement('p');
+          vazio.textContent = 'Nenhuma gleba em quarentena no momento.';
+          lista.appendChild(vazio);
+          return;
+        }
+        itens.forEach(function(g) {
+          var card = document.createElement('div');
+          card.style.cssText = 'background:var(--warning-50);border:1px solid var(--warning);border-radius:4px';
+          card.className = 'p-4 mb-3';
+          var titulo = document.createElement('h4');
+          titulo.style.color = 'var(--warning)';
+          titulo.textContent = g.name;
+          card.appendChild(titulo);
+          var info = document.createElement('p');
+          info.style.cssText = 'margin:0.5rem 0;color:var(--muted)';
+          info.textContent = g.area_ha + ' ha';
+          card.appendChild(info);
+          if (g.issues && g.issues.length) {
+            var motivo = document.createElement('small');
+            motivo.style.color = 'var(--muted)';
+            motivo.textContent = 'Motivo: ' + (g.issues[0].mensagem || g.issues[0].regra || '');
+            card.appendChild(motivo);
+          }
+          var liberar = document.createElement('button');
+          liberar.type = 'button';
+          liberar.className = 'btn btn-primary btn-sm';
+          liberar.style.cssText = 'display:block;margin-top:0.75rem;min-height:44px';
+          liberar.textContent = 'Liberar';
+          liberar.addEventListener('click', function() { liberarQuarentena(g); });
+          card.appendChild(liberar);
+          lista.appendChild(card);
+        });
+      })
+      .catch(function(e) { aviso('Erro ao carregar a quarentena: ' + ((e && e.message) || ''), 'danger'); });
+  }
+
+  function liberarQuarentena(g) {
+    if (!confirm('Liberar a gleba "' + g.name + '" da quarentena?')) return;
+    var justificativa = prompt('Por que a coordenada está correta? (mínimo 10 caracteres)\n\nO motivo fica registrado na gleba.');
+    if (!justificativa || justificativa.trim().length < 10) { aviso('Informe a justificativa da liberação, com pelo menos 10 caracteres.', 'warning'); return; }
+    callServer('apiCerradoLiberarGleba', [g.id, justificativa.trim()], { quiet: true, silent: true })
+      .then(function() {
+        toast('Gleba liberada da quarentena.', 'success');
+        carregarQuarentena();
+        carregar();
+      })
+      .catch(function(e) { aviso('Erro ao liberar: ' + ((e && e.message) || ''), 'danger'); });
+  }
+
+  // ---------- ligação (uma vez só)
+
+  function inicializar() {
+    if (iniciada) return;
+    iniciada = true;
+    $('cerrado-verification-atualizar').addEventListener('click', carregar);
+
+    $('cerrado-verification-nova').addEventListener('click', function() {
+      limpaAviso();
+      carregarGlebas('verif-area');
+      $('verif-date').value = hoje();
+      mostra('cerrado-verificacao-form-wrap', true);
+    });
+    $('cerrado-verification-inventario').addEventListener('click', function() {
+      limpaAviso();
+      carregarGlebas('inv-area');
+      $('inv-date').value = hoje();
+      mostra('cerrado-inventario-form-wrap', true);
+    });
+    $('cerrado-verification-inventario-arvores').addEventListener('click', function() {
+      limpaAviso();
+      carregarGlebas('inv-arv-area');
+      $('inv-arv-date').value = hoje();
+      mostra('cerrado-inventario-arvores-wrap', true);
+    });
+    $('cerrado-verification-quarentena').addEventListener('click', function() {
+      limpaAviso();
+      carregarQuarentena();
+      mostra('cerrado-quarentena-wrap', true);
+    });
+
+    $('verif-result').addEventListener('change', function() {
+      var parcial = this.value === 'perda_parcial';
+      $('verif-area-mantida-wrap').style.display = parcial ? 'block' : 'none';
+      $('verif-area-mantida').required = parcial;
+      if (!parcial) $('verif-area-mantida').value = '';
+    });
+    $('verif-cancelar').addEventListener('click', function() { mostra('cerrado-verificacao-form-wrap', false); $('cerrado-verificacao-form').reset(); });
+    $('inv-cancelar').addEventListener('click', function() { mostra('cerrado-inventario-form-wrap', false); $('cerrado-inventario-form').reset(); });
+    $('cerrado-verificacao-form').addEventListener('submit', salvarVerificacao);
+    $('cerrado-inventario-form').addEventListener('submit', salvarInventario);
+    
+    $('arv-adicionar').addEventListener('click', adicionarArvore);
+    $('inv-arv-cancelar').addEventListener('click', function() { 
+      mostra('cerrado-inventario-arvores-wrap', false); 
+      $('cerrado-inventario-arvores-form').reset(); 
+      arvores = []; 
+      mostrarListaArvores(); 
+    });
+    $('cerrado-inventario-arvores-form').addEventListener('submit', salvarInventarioArvores);
+  }
+
+  document.addEventListener('route-changed', function(e) {
+    if (!e || e.detail !== 'cerrado-verificacao') return;
+    inicializar();
+    carregar();
+  });
+})();
+</script>

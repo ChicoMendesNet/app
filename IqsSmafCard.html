@@ -1,0 +1,136 @@
+<!--
+  @file IqsSmafCard.html
+  @description Cartão do Painel com o IQS-SMAF (referência científica, química do solo), calculado offline em Python.
+  @responsabilidades Mostra média, classe, contagem por classe e média por talhão; deixa claro que não é o IQS operacional.
+  @integrações AppClient (evento dashboard-loaded, SoilApp.callServer), apiIqsSmaf, IqsSmafService.
+  @dados Resumo agregado do IQS-SMAF (escala 0 a 1); sem identificadores pessoais.
+  @segurança Só renderiza com textContent; leitura exige permissão dashboard.read no servidor.
+  @extensão Gráfico de distribuição por classe e histórico por data de coleta.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<div class="panel" id="iqs-smaf-card" style="margin-top:var(--space-6,1.5rem)">
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2,.5rem);justify-content:space-between">
+    <h2 style="margin:0">IQS-SMAF</h2>
+    <span class="badge badge-info">Referência científica · química do solo</span>
+  </div>
+  <p class="muted" id="iqs-smaf-note" style="margin:.25rem 0 var(--space-4,1rem)">
+    Índice de 0 a 1 calculado em Python com funções SMAF. É diferente do IQS operacional do sistema (0 a 100):
+    não compare os valores diretamente.
+  </p>
+
+  <p id="iqs-smaf-empty" class="muted hidden"></p>
+
+  <div id="iqs-smaf-data" class="hidden">
+    <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <div class="stat-card"><strong class="stat-card__value" id="iqs-smaf-media">–</strong><span class="stat-card__label">Média (0 a 1)</span></div>
+      <div class="stat-card"><strong class="stat-card__value" id="iqs-smaf-classe">–</strong><span class="stat-card__label">Classe da média</span></div>
+      <div class="stat-card"><strong class="stat-card__value" id="iqs-smaf-n">–</strong><span class="stat-card__label">Análises calculadas</span></div>
+    </div>
+    <p class="muted text-xs" id="iqs-smaf-meta" style="margin-top:var(--space-3,.75rem)"></p>
+    <table class="table" style="width:100%;margin-top:var(--space-3,.75rem)">
+      <thead><tr><th>Talhão</th><th>Análises</th><th>Média</th><th>Classe</th></tr></thead>
+      <tbody id="iqs-smaf-talhoes"></tbody>
+    </table>
+    <ul id="iqs-smaf-avisos" class="muted text-xs"></ul>
+  </div>
+</div>
+
+<script>
+(function() {
+  function el(id) { return document.getElementById(id); }
+
+  function classOf(media) {
+    if (media === null || media === undefined) return 'Sem dados';
+    if (media < 0.2) return 'Muito Baixo';
+    if (media < 0.4) return 'Baixo';
+    if (media < 0.6) return 'Médio';
+    if (media < 0.8) return 'Bom';
+    return 'Excelente';
+  }
+
+  function fmt(value) {
+    return value === null || value === undefined ? '–' : Number(value).toFixed(2).replace('.', ',');
+  }
+
+  function cell(text) {
+    var td = document.createElement('td');
+    td.textContent = text;
+    return td;
+  }
+
+  function showEmpty(message) {
+    el('iqs-smaf-data').classList.add('hidden');
+    var empty = el('iqs-smaf-empty');
+    empty.className = 'muted hidden';
+    empty.textContent = message;
+    empty.classList.remove('hidden');
+  }
+
+  function render(data) {
+    // Resultado de dado sintético não mostra valores: é demonstração e não pode embasar decisão (D-18).
+    if (data && data.modo === 'demonstracao_sintetica') {
+      el('iqs-smaf-data').classList.add('hidden');
+      var alerta = el('iqs-smaf-empty');
+      alerta.className = 'alert-banner alert-banner-warning';
+      alerta.textContent = 'Resultado de demonstração sintética: não usar para diagnóstico nem decisão de campo.';
+      return;
+    }
+    if (data && data.modo === 'origem_desconhecida') {
+      el('iqs-smaf-data').classList.add('hidden');
+      var desconhecido = el('iqs-smaf-empty');
+      desconhecido.className = 'alert-banner alert-banner-warning';
+      desconhecido.textContent = 'Origem dos dados desconhecida: o resultado foi importado sem marca de proveniência. Reimporte-o com a proveniência completa antes de usar.';
+      return;
+    }
+    if (!data || data.modo !== 'dados_reais') {
+      showEmpty((data && data.mensagem) || 'Nenhum resultado IQS-SMAF importado.');
+      return;
+    }
+    var resumo = data.resumo || {};
+    el('iqs-smaf-empty').classList.add('hidden');
+    el('iqs-smaf-data').classList.remove('hidden');
+    el('iqs-smaf-media').textContent = fmt(resumo.media);
+    el('iqs-smaf-classe').textContent = classOf(resumo.media);
+    el('iqs-smaf-n').textContent = (resumo.n_calculadas !== undefined ? resumo.n_calculadas : '–') +
+      (resumo.n_amostras !== undefined ? ' de ' + resumo.n_amostras : '');
+
+    var porClasse = resumo.por_classe || {};
+    var partes = Object.keys(porClasse).filter(function(k) { return porClasse[k] > 0; })
+      .map(function(k) { return k + ': ' + porClasse[k]; });
+    var quando = data.geradoEm ? ' · gerado em ' + String(data.geradoEm).slice(0, 10) : '';
+    el('iqs-smaf-meta').textContent = (partes.length ? partes.join(' · ') : 'Sem classes calculadas') + quando;
+
+    var tbody = el('iqs-smaf-talhoes');
+    tbody.textContent = '';
+    (data.porTalhao || []).forEach(function(t) {
+      var tr = document.createElement('tr');
+      tr.appendChild(cell(t.plot_id));
+      tr.appendChild(cell(String(t.n)));
+      tr.appendChild(cell(fmt(t.media)));
+      tr.appendChild(cell(t.classe));
+      tbody.appendChild(tr);
+    });
+
+    var avisos = el('iqs-smaf-avisos');
+    avisos.textContent = '';
+    (data.avisos || []).forEach(function(texto) {
+      var li = document.createElement('li');
+      li.textContent = texto;
+      avisos.appendChild(li);
+    });
+  }
+
+  function load() {
+    if (!window.SoilApp || !window.SoilApp.callServer) return;
+    window.SoilApp.callServer('apiIqsSmaf', [{}])
+      .then(function(result) { render(result && result.data); })
+      .catch(function() { showEmpty('Não foi possível carregar o IQS-SMAF.'); });
+  }
+
+  // O Painel dispara dashboard-loaded depois de carregar os indicadores (só perfis com acesso ao painel).
+  document.addEventListener('dashboard-loaded', load);
+})();
+</script>

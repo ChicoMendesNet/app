@@ -1,0 +1,86 @@
+<!--
+  @file LiteratureSourceListView.html
+  @description Lista de fontes científicas e técnicas.
+  @responsabilidades Filtra autores, ano, região, DOI/URL e peer review.
+  @integrações LiteratureReviewService, LiteratureSourceRepository.
+  @dados LiteratureSources.
+  @segurança Distingue fonte, evidência e recomendação.
+  @extensão Adicionar deduplicação por DOI.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="literaturesource-list-view" data-view="literaturesource-list-view" class="panel hidden" data-entity="literaturesource">
+
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">menu_book</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Fontes Científicas e Técnicas</h1>
+        <p class="section-header__subtitle">Base bibliográfica do projeto — artigos, manuais e relatórios</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary" data-action="new-record" data-entity="literature_sources" data-tooltip="Adicionar artigo, manual ou relatório" aria-label="Adicionar fonte">
+        <i class="material-icons" style="font-size:18px">add</i>
+        Adicionar Fonte
+      </button>
+    </div>
+  </div>
+
+  <div class="action-toolbar">
+    <div class="action-toolbar__search">
+      <span class="material-icons">search</span>
+      <input
+        class="form-control"
+        type="search"
+        name="search"
+        data-filter
+        placeholder="Buscar por título, autor, palavra-chave…"
+        aria-label="Buscar fontes bibliográficas"
+      >
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Autor(es)</th>
+          <th>Título</th>
+          <th>Ano</th>
+          <th>Tipo</th>
+          <th>Tema</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row class="empty-state-row">
+          <td colspan="7">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon">
+                <i class="material-icons">menu_book</i>
+              </div>
+              <p class="empty-state__title">Nenhuma fonte literária registrada</p>
+              <p class="empty-state__desc">
+                O módulo de revisão bibliográfica permite fichar artigos, teses e relatórios sobre 
+                sistemas agroflorestais, qualidade do solo e cafeicultura sombreada.
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="literature_sources">
+                  <i class="material-icons" style="font-size:18px">add</i>
+                  Cadastrar Primeira Fonte
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>

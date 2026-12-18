@@ -1,0 +1,67 @@
+<!--
+  @file AuditLogView.html
+  @description Consulta de auditoria.
+  @responsabilidades Pesquisa ações por ator, entidade, período e resultado.
+  @integrações AuditService, SpreadsheetGateway.
+  @dados AuditLogs.
+  @segurança Só perfis autorizados; redação de campos sensíveis.
+  @extensão Adicionar retenção e export seguro.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="auditlog-view" data-view class="panel hidden" data-entity="auditlog">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">history</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Trilha de Auditoria e Governança</h1>
+        <p class="section-header__subtitle">Registro transparente e imutável de operações, alterações e acessos na plataforma</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="audit_logs">
+        <i class="material-icons" style="font-size:16px">refresh</i> Atualizar Trilha
+      </button>
+    </div>
+  </div>
+
+  <div class="action-toolbar">
+    <div class="flex items-center gap-2" style="background:var(--gray-50);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.45rem 0.75rem;flex:1;max-width:380px;">
+      <i class="material-icons text-muted" style="font-size:18px">search</i>
+      <input type="search" name="search" data-filter placeholder="Filtrar por usuário, entidade ou ação…" style="border:none;background:transparent;outline:none;font-size:var(--text-sm);width:100%;color:var(--ink);">
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Data / Hora</th>
+          <th>Usuário (Ator)</th>
+          <th>Ação</th>
+          <th>Entidade</th>
+          <th>ID Registro</th>
+          <th>Resultado / Status</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr>
+          <td colspan="6">
+            <div class="empty-state" style="padding:var(--space-8)">
+              <div class="empty-state__icon">
+                <i class="material-icons">history</i>
+              </div>
+              <p class="empty-state__title">Nenhum evento registrado</p>
+              <p class="empty-state__desc">Clique em atualizar para carregar a trilha de auditoria do sistema.</p>
+              <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="audit_logs">Carregar Trilha</button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

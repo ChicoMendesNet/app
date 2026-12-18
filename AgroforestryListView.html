@@ -1,0 +1,135 @@
+<!--
+  @file AgroforestryListView.html
+  @description Lista de sistemas agroflorestais.
+  @responsabilidades Compara tipo, sombra, idade e estado.
+  @integrações AgroforestryService, AgroforestryRepository.
+  @dados AgroforestrySystems.
+  @segurança Escopo de parcela.
+  @extensão Adicionar timeline do SAF.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="agroforestry-list-view" data-view="agroforestry-list-view" class="panel hidden" data-entity="agroforestry">
+
+  <!-- Section Header -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">eco</i>
+      </div>
+      <div>
+        <h2 class="section-header__title">Sistemas Agroflorestais (SAFs)</h2>
+        <p class="section-header__subtitle">Arranjos de biodiversidade, sombra e produção integrada</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary" data-action="new-record" data-entity="agroforestry_systems" data-tooltip="Cadastrar novo sistema agroflorestal" aria-label="Adicionar SAF">
+        <i class="material-icons" style="font-size:18px">add</i>
+        Adicionar SAF
+      </button>
+    </div>
+  </div>
+
+  <!-- Action Toolbar -->
+  <div class="action-toolbar">
+    <div class="action-toolbar__actions">
+      <div class="form-group" style="margin:0;position:relative">
+        <i class="material-icons" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--color-muted,#777);pointer-events:none">search</i>
+        <input
+          class="form-control"
+          type="search"
+          name="search"
+          data-filter
+          placeholder="Buscar por nome, parcela, modelo…"
+          style="padding-left:34px;min-width:280px"
+          autocomplete="off"
+        >
+      </div>
+    </div>
+  </div>
+
+  <!-- Sugestão de arranjo (AgroforestryService.suggestArrangement) -->
+  <details class="card" style="margin-bottom:var(--space-4)">
+    <summary style="cursor:pointer;font-weight:var(--font-semibold)">Sugerir arranjo agroflorestal</summary>
+    <div class="form-grid" style="margin-top:var(--space-3)">
+      <div class="form-group">
+        <label class="form-label required" for="saf-goal">Objetivo</label>
+        <select id="saf-goal" class="form-control">
+          <option value="renda_rápida">Renda rápida</option>
+          <option value="frutas">Frutas nativas</option>
+          <option value="cerrado_em_pe">Árvores nativas em pé (sem corte)</option>
+          <option value="recuperação_solo">Recuperação do solo</option>
+          <option value="proteção_nascente">Proteção de nascente</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="saf-soil">Classe do IQS do talhão (opcional)</label>
+        <select id="saf-soil" class="form-control">
+          <option value="">— não informado —</option>
+          <option value="crítico">Crítico</option>
+          <option value="baixo">Baixo</option>
+          <option value="médio">Médio</option>
+          <option value="bom">Bom</option>
+          <option value="sem_dados">Sem dados</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="saf-month">Mês de plantio (opcional)</label>
+        <select id="saf-month" class="form-control">
+          <option value="">— não informado —</option>
+          <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+          <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+          <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+          <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+        </select>
+      </div>
+      <div class="form-group" style="align-self:end">
+        <button type="button" class="btn btn-secondary" data-action="suggest-agroforestry">Sugerir arranjo</button>
+      </div>
+    </div>
+    <div id="saf-suggestion-result" aria-live="polite"></div>
+  </details>
+
+  <!-- Table -->
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>Parcela</th>
+          <th>Modelo SAF</th>
+          <th>Espécies</th>
+          <th>Estágio</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <!-- Rows injected by JS — empty state shown when no rows exist -->
+        <tr data-empty-row>
+          <td colspan="7">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon">
+                <i class="material-icons">eco</i>
+              </div>
+              <p class="empty-state__title">Nenhum sistema agroflorestal cadastrado</p>
+              <p class="empty-state__desc">
+                Registre os arranjos agroflorestais (SAF) das parcelas: espécies, estratos, densidade, 
+                objetivo (produção, restauração, sombra para café).
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="agroforestry_systems">
+                  <i class="material-icons" style="font-size:18px">add</i>
+                  Cadastrar Primeiro SAF
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>

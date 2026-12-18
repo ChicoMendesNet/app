@@ -1,0 +1,1560 @@
+<!--
+  @file AppClient.html
+  @description Cliente JavaScript para rotas, chamadas RPC, estado e feedback.
+  @responsabilidades Liga formulários e botões a apiList/apiCreate/apiUpdate/apiDelete sem persistência local de dados sensíveis.
+    Monta o formulário de qualquer entidade a partir de apiSchema(entity).form e trata todas as data-action das vistas
+    (o tools/audit-gas.js falha se alguma data-action ficar sem tratador).
+  @integrações google.script.run, todas as vistas data-route/data-entity.
+  @dados Estado de sessão e respostas JSON.
+  @segurança Não guarda passwords; chama o servidor e trata expiração de sessão; token enviado em cada RPC.
+  @extensão Adicionar validação client-side complementar, não substitutiva.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<script>
+(function() {
+  const state = { user: null, token: '', route: 'dashboard' };
+
+  // Posição do token na assinatura do endpoint, quando há parâmetros opcionais antes dele.
+  var RPC_TOKEN_INDEX = { apiList: 3, apiDecisionResults: 2 };
+
+  // Mapa de rotas para IDs de vistas e entidades do servidor
+  const ROUTE_TO_VIEW = {
+    'dashboard':     { listView: 'dashboard-view',             entity: null,                   title: 'Painel' },
+    'properties':    { listView: 'property-list-view',         entity: 'properties',           title: 'Propriedades' },
+    'plots':         { listView: 'plot-list-view',             entity: 'plots',                title: 'Talhões/Parcelas' },
+    'agroforestry':  { listView: 'agroforestry-list-view',     entity: 'agroforestry_systems', title: 'Sistemas Agroflorestais' },
+    'soil':          { listView: 'soilsample-list-view',       entity: 'soil_samples',         title: 'Amostras de Solo' },
+    'visual':        { listView: 'visualassessment-list-view', entity: 'visual_assessments',   title: 'Avaliações Visuais' },
+    'management':    { listView: 'managementpractice-list-view', entity: 'management_practices', title: 'Práticas de Manejo' },
+    'literature':    { listView: 'literaturesource-list-view', entity: 'literature_sources',   title: 'Fontes Literárias' },
+    'decisions':     { listView: 'decisioncriteria-list-view', entity: 'decision_criteria',            title: 'Decisões (AHP)' },
+    'ahpmatrix':     { listView: 'ahpmatrix-form-view',        entity: null,                           title: 'Matriz AHP (pesos)' },
+    'recommendations': { listView: 'recommendationpanel-view', entity: 'recommendations',                    title: 'Recomendações' },
+    'decisionresults': { listView: 'decisionresult-list-view', entity: null,                          title: 'Resultados de decisão' },
+    'ncasem':        { listView: 'ncasem-view',                entity: null,                           title: 'Análises NCA-SEM' },
+    'analysiswizard': { listView: 'analysiswizard-view',       entity: null,                           title: 'Guia de Análises' },
+    'carteira':      { listView: 'carteira-view',              entity: null,                           title: 'Carteira HR' },
+    'moeda-painel':  { listView: 'moeda-painel-view',          entity: null,                           title: 'Impacto da moeda' },
+    'mapa-agua':     { listView: 'mapa-agua-view',             entity: null,                           title: 'Mapa da água' },
+    'moeda-assembleia': { listView: 'moeda-assembleia-view',   entity: null,                           title: 'Assembleia e decisões' },
+    'cerrado-glebas':    { listView: 'cerrado-areas-view',     entity: null,                           title: 'Minhas glebas' },
+    'cerrado-verificacao': { listView: 'cerrado-verification-view', entity: null,                      title: 'Verificar' },
+    'cerrado-recompensa':  { listView: 'cerrado-reward-view',  entity: null,                           title: 'Apurações' },
+    'cerrado-painel':      { listView: 'cerrado-panel-view',   entity: null,                           title: 'Cerrado em Pé' },
+    'reports':       { listView: 'reports-view',               entity: null,                           title: 'Relatórios' },
+    'admin':         { listView: 'useradmin-view',             entity: 'users',                        title: 'Administração' },
+    'audit':         { listView: 'auditlog-view',              entity: null,                           title: 'Auditoria' },
+    'maturity':      { listView: 'maturity-dashboard-view',    entity: null,                           title: 'Maturidade do Backend' },
+    'frontend-maturity': { listView: 'frontend-maturity-view', entity: null,                           title: 'Maturidade do Frontend' },
+    'settings':      { listView: 'settings-view',              entity: null,                           title: 'Configurações' },
+    'help':          { listView: 'help-view',                  entity: null,                           title: 'Ajuda' },
+    'about':         { listView: 'about-view',                 entity: null,                           title: 'Sobre' },
+  };
+
+  var TOKEN_KEY = 'chicomendes_session_token';
+
+  // Token em memória primeiro: o localStorage pode estar bloqueado (janela anônima, cookies de terceiros).
+  function getToken() {
+    if (state.token) return state.token;
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function setToken(token) {
+    state.token = token || '';
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch (e) {}
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // Encerra a sessão local e volta ao login (sem chamar o servidor).
+  function endLocalSession(message) {
+    state.user = null;
+    setToken('');
+    updateIdentity();
+    show('login-view');
+    if (message) loginFeedback(message);
+  }
+
+  // Chamada RPC ao servidor com tratamento de erros e spinner.
+  // Rejeita com Error que traz .code (ex.: SESSION_EXPIRED, FORBIDDEN) para o chamador decidir o que fazer.
+  // options.quiet: sem overlay de carregamento; options.silent: sem toast de erro (o chamador trata a falha).
+  function callServer(name, args, options) {
+    var quiet = !!(options && options.quiet);
+    var silent = !!(options && options.silent);
+    var callArgs = Array.isArray(args) ? args.slice() : [];
+    // O token é sempre o último argumento de cada endpoint autenticado (exceto apiLogin).
+    // Completa com undefined para que ele caia na posição declarada (ex.: apiList tem 'options' antes do token).
+    if (name !== 'apiLogin') {
+      var declared = RPC_TOKEN_INDEX[name];
+      if (typeof declared === 'number') while (callArgs.length < declared) callArgs.push(undefined);
+      callArgs.push(getToken());
+    }
+    return new Promise(function(resolve, reject) {
+      if (!quiet) setLoading(true);
+      var runner = google.script.run
+        .withSuccessHandler(function(result) {
+          if (!quiet) setLoading(false);
+          if (result === null || result === undefined) {
+            // O google.script.run devolve null quando a resposta não é serializável.
+            toast('Resposta inválida do servidor.', 'error');
+            reject(Object.assign(new Error('Resposta inválida do servidor.'), { code: 'EMPTY_RESPONSE' }));
+            return;
+          }
+          if (result.ok === false) {
+            var failure = Object.assign(new Error(result.message || 'Erro no servidor.'), { code: result.code || 'APP_ERROR', requestId: result.requestId });
+            if (result.code === 'SESSION_EXPIRED' && name !== 'apiLogin') {
+              endLocalSession('Sua sessão expirou. Entre novamente.');
+              toast('Sessão expirada. Entre novamente.', 'error');
+            } else if (!silent && !(result.code === 'FORBIDDEN' && name === 'apiDashboard')) {
+              toast(result.message || 'Erro no servidor.', 'error');
+            }
+            reject(failure);
+            return;
+          }
+          resolve(result);
+        })
+        .withFailureHandler(function(err) {
+          if (!quiet) setLoading(false);
+          if (!silent) toast('Erro de comunicação com o servidor.', 'error');
+          reject(err);
+        });
+      if (typeof runner[name] !== 'function') {
+        if (!quiet) setLoading(false);
+        reject(new Error('Operação desconhecida: ' + name));
+        return;
+      }
+      runner[name].apply(runner, callArgs);
+    });
+  }
+
+  function setLoading(active) {
+    var el = document.getElementById('loading-view');
+    if (el) el.classList.toggle('hidden', !active);
+  }
+
+  function show(id) {
+    document.querySelectorAll('[data-view]').forEach(function(el) { el.classList.add('hidden'); });
+    var target = document.getElementById(id);
+    if (target) target.classList.remove('hidden');
+    var app = document.getElementById('app');
+    if (app) app.classList.toggle('login-mode', id === 'login-view');
+  }
+
+  function toast(message, type) {
+    var el = document.getElementById('toast');
+    if (!el) return;
+    var msg = el.querySelector('.toast__message');
+    var icon = el.querySelector('.toast__icon');
+    if (msg) msg.textContent = message;
+    if (icon) {
+      var iconMap = { success: 'check_circle', error: 'error', warning: 'warning', info: 'info' };
+      icon.className = 'toast__icon material-icons ' + (type || 'info');
+      icon.textContent = iconMap[type] || 'info';
+    }
+    el.className = 'toast toast-' + (type || 'info');
+    el.classList.remove('hidden');
+    setTimeout(function() {
+      el.classList.add('toast-hide');
+      setTimeout(function() {
+        el.classList.add('hidden');
+        el.classList.remove('toast-hide');
+        if (msg) msg.textContent = '';
+      }, 200);
+    }, 4000);
+  }
+
+  function updateIdentity() {
+    var el = document.getElementById('identity');
+    if (!el) return;
+    var name = state.user && (state.user.display_name || state.user.username) ? state.user.display_name || state.user.username : '';
+    if (!name) { el.innerHTML = ''; return; }
+    var initial = escapeHtml(name.charAt(0).toUpperCase());
+    el.className = 'topbar-identity';
+    el.innerHTML =
+      '<div class="user-avatar" aria-hidden="true">' + initial + '</div>' +
+      '<span class="topbar-username">' + escapeHtml(name) + '</span>' +
+      '<button class="logout-btn" data-action="logout" aria-label="Sair do sistema">' +
+        '<i class="material-icons" style="font-size:20px">logout</i>' +
+        '<span class="logout-label">Sair</span>' +
+      '</button>';
+  }
+
+  function loginFeedback(message) {
+    var el = document.getElementById('login-feedback');
+    if (el) el.textContent = message || '';
+  }
+
+  // Navega para uma rota usando ROUTE_TO_VIEW
+  function route(routeName) {
+    state.route = routeName;
+    if (!state.user) { show('login-view'); return; }
+    var def = ROUTE_TO_VIEW[routeName];
+    if (!def) { toast('Rota desconhecida: ' + routeName, 'error'); return; }
+    show(def.listView);
+    // Sincroniza o destaque do menu lateral
+    if (window.AppNavigation && window.AppNavigation.setActive) {
+      window.AppNavigation.setActive(routeName);
+    }
+    // Atualiza breadcrumbs
+    updateBreadcrumbs(routeName);
+    // Atualiza o título do documento
+    document.title = (def.title ? def.title + ' — ' : '') + 'ChicoMendesNet';
+    prepareView(routeName, def.listView);
+    if (def.entity) loadList(def.entity, def.listView);
+    else if (routeName === 'dashboard') { loadDashboard(); loadGaleria(); }
+    else if (routeName === 'ncasem') loadNcaSem();
+    else if (routeName === 'analysiswizard') show('analysiswizard-view');
+    else if (routeName === 'decisionresults') loadDecisionResults();
+    if (ROTAS_ANALITICAS.indexOf(routeName) !== -1) loadAtualizacao();
+    // Telas com carga própria (moeda social HR) escutam este evento em vez de depender do mapa de entidades.
+    document.dispatchEvent(new CustomEvent('route-changed', { detail: routeName }));
+  }
+
+  async function loadDashboard(fresh) {
+    try {
+      const result = await callServer('apiDashboard', [fresh === true ? { _fresh: true } : {}]);
+      document.dispatchEvent(new CustomEvent('dashboard-loaded', { detail: result }));
+    } catch (err) {
+      // Sessão expirada já foi tratada em callServer. Qualquer outro erro (ex.: perfil sem permissão
+      // para o painel) mantém o usuário logado e mostra o painel sem indicadores.
+      if (err && err.code === 'SESSION_EXPIRED') return;
+      show('dashboard-view');
+      if (err && err.code === 'FORBIDDEN') toast('Seu perfil não tem acesso aos indicadores do painel. Use o menu para navegar.', 'info');
+    }
+  }
+
+  // ========================================================
+  // GALERIA DE GRÁFICOS DA TELA INICIAL (PNGs da pasta do Drive, um abaixo do outro, com explicação)
+  // ========================================================
+  // Pensada para o celular em pé (Galaxy S20: 360 px): coluna única, imagem em largura total, sem redesenhar os gráficos.
+  // A imagem de cada gráfico só é pedida quando ele se aproxima da tela (IntersectionObserver); sem esse recurso, a fila
+  // carrega um por vez. Zoom por pinça é do navegador (o viewport não bloqueia), e o modo desktop do celular também serve.
+  var galeria = { itens: [], versao: 0, fila: [], ativos: 0, observador: null };
+  var galeriaImagens = {};   // arquivo_id + atualizado_em -> data URI (memória da sessão)
+  var GALERIA_SIMULTANEAS = 2;
+
+  function dataBr(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+  }
+
+  function renderGaleria(dados) {
+    var itens = dados && Array.isArray(dados.itens) ? dados.itens : [];
+    if (!itens.length) {
+      return '<div class="empty-state"><p class="empty-state__title">Ainda não há gráficos na pasta do Drive</p>' +
+        '<p class="empty-state__desc">Rode o notebook.py no Google Colab (comando colab) para gerar os gráficos. Eles aparecem aqui sozinhos.</p></div>';
+    }
+    return itens.map(function(it, i) {
+      return '<figure class="grafico-card" id="grafico-card-' + i + '" data-arquivo-id="' + escapeHtml(it.arquivo_id) + '">' +
+        '<h3 class="grafico-card__titulo">' + escapeHtml(it.titulo) + '</h3>' +
+        '<div class="grafico-card__moldura">' +
+          '<img class="grafico-card__img hidden" id="grafico-img-' + i + '" alt="' + escapeHtml(it.titulo) + '" decoding="async">' +
+          '<div class="grafico-card__espera" id="grafico-espera-' + i + '" role="status">Carregando o gráfico…</div>' +
+          '<button type="button" class="btn btn-secondary btn-sm hidden" id="grafico-retry-' + i + '" data-action="retry-galeria-imagem" data-indice="' + i + '">Tentar de novo</button>' +
+        '</div>' +
+        '<figcaption class="grafico-card__legenda">' + escapeHtml(it.explicacao) + '</figcaption>' +
+      '</figure>';
+    }).join('');
+  }
+
+  function statusGaleria(dados) {
+    var itens = dados && Array.isArray(dados.itens) ? dados.itens : [];
+    if (!itens.length) return 'Nenhum gráfico encontrado.';
+    var recente = itens.reduce(function(m, it) { return String(it.atualizado_em) > m ? String(it.atualizado_em) : m; }, '');
+    var texto = itens.length + ' gráfico(s), atualizados em ' + dataBr(recente) + '.';
+    var ausentes = dados.ausentes ? dados.ausentes.length : 0;
+    if (ausentes) texto += ' Faltam ' + ausentes + ' na pasta: rode o notebook.py no Colab para gerá-los.';
+    return texto;
+  }
+
+  function mostraErroGaleria(err) {
+    var alvo = document.getElementById('galeria-lista');
+    var status = document.getElementById('galeria-status');
+    var msg = err && err.code === 'FORBIDDEN'
+      ? 'Seu perfil ainda não tem permissão para ver a galeria. Peça ao administrador para rodar setupProject() e atualizar as permissões.'
+      : 'Não foi possível carregar os gráficos: ' + (err && err.message ? err.message : 'erro desconhecido') + '.';
+    if (status) status.textContent = '';
+    if (alvo) {
+      alvo.innerHTML = '<div class="alert-banner alert-banner-warning" role="alert">' + escapeHtml(msg) + '</div>' +
+        '<button type="button" class="btn btn-secondary" data-action="reload-galeria">Tentar de novo</button>';
+    }
+  }
+
+  function aplicaImagem(i, uri) {
+    var img = document.getElementById('grafico-img-' + i);
+    var espera = document.getElementById('grafico-espera-' + i);
+    var retry = document.getElementById('grafico-retry-' + i);
+    if (img) { img.src = uri; img.classList.remove('hidden'); }
+    if (espera) espera.classList.add('hidden');
+    if (retry) retry.classList.add('hidden');
+  }
+
+  async function carregaImagemGaleria(i) {
+    var item = galeria.itens[i];
+    if (!item) return;
+    var chave = item.arquivo_id + '|' + item.atualizado_em;
+    if (galeriaImagens[chave]) { aplicaImagem(i, galeriaImagens[chave]); return; }
+    var versao = galeria.versao;
+    var espera = document.getElementById('grafico-espera-' + i);
+    var retry = document.getElementById('grafico-retry-' + i);
+    if (espera) { espera.classList.remove('hidden'); espera.textContent = 'Carregando o gráfico…'; }
+    if (retry) retry.classList.add('hidden');
+    try {
+      var result = await callServer('apiGaleriaImagem', [item.arquivo_id], { quiet: true, silent: true });
+      if (versao !== galeria.versao) return;   // a lista foi recarregada enquanto a imagem vinha
+      galeriaImagens[chave] = result.data.data_uri;
+      aplicaImagem(i, result.data.data_uri);
+    } catch (err) {
+      if (versao !== galeria.versao) return;
+      if (espera) espera.textContent = 'Não foi possível carregar este gráfico' + (err && err.message ? ': ' + err.message : '') + '.';
+      if (retry) retry.classList.remove('hidden');
+    }
+  }
+
+  function bombeiaFilaGaleria() {
+    while (galeria.ativos < GALERIA_SIMULTANEAS && galeria.fila.length) {
+      var i = galeria.fila.shift();
+      galeria.ativos++;
+      carregaImagemGaleria(i).then(function() { galeria.ativos--; bombeiaFilaGaleria(); }, function() { galeria.ativos--; bombeiaFilaGaleria(); });
+    }
+  }
+
+  function enfileiraGaleria(i) {
+    if (galeria.fila.indexOf(i) === -1) galeria.fila.push(i);
+    bombeiaFilaGaleria();
+  }
+
+  function iniciaCargaGaleria() {
+    if (galeria.observador && galeria.observador.disconnect) galeria.observador.disconnect();
+    galeria.observador = null;
+    galeria.fila = [];
+    if (typeof IntersectionObserver === 'undefined') {
+      galeria.itens.forEach(function(_, i) { enfileiraGaleria(i); });
+      return;
+    }
+    galeria.observador = new IntersectionObserver(function(entradas) {
+      entradas.forEach(function(e) {
+        if (!e.isIntersecting) return;
+        if (galeria.observador && galeria.observador.unobserve) galeria.observador.unobserve(e.target);
+        enfileiraGaleria(Number(String(e.target.id).replace('grafico-card-', '')));
+      });
+    }, { rootMargin: '900px 0px' });
+    galeria.itens.forEach(function(_, i) {
+      var card = document.getElementById('grafico-card-' + i);
+      if (card) galeria.observador.observe(card);
+    });
+  }
+
+  async function loadGaleria() {
+    var alvo = document.getElementById('galeria-lista');
+    var status = document.getElementById('galeria-status');
+    if (!alvo) return;
+    try {
+      var result = await callServer('apiGaleriaGraficos', [], { quiet: true, silent: true });
+      galeria.versao++;
+      galeria.itens = result.data && Array.isArray(result.data.itens) ? result.data.itens : [];
+      alvo.innerHTML = renderGaleria(result.data);
+      if (status) status.textContent = statusGaleria(result.data);
+      iniciaCargaGaleria();
+    } catch (err) {
+      if (err && err.code === 'SESSION_EXPIRED') return;
+      mostraErroGaleria(err);
+    }
+  }
+
+  // Atualização diária: de que dia são os dados analíticos e se estão em dia (faixa no topo das telas analíticas).
+  var ROTAS_ANALITICAS = ['dashboard', 'ncasem', 'decisionresults'];
+  var ATUALIZACAO_ALVOS = ['atualizacao-status-dashboard', 'atualizacao-status-ncasem', 'atualizacao-status-decisionresults'];
+
+  function renderAtualizacao(st) {
+    if (!st || typeof st !== 'object') return '';
+    var classe = st.situacao === 'em_dia' ? (st.sintetico ? 'alert-banner-warning' : 'alert-banner-success') : 'alert-banner-warning';
+    var rotulo = { em_dia: 'Em dia', desatualizado: 'Desatualizado', sem_atualizacao: 'Sem atualização' }[st.situacao] || 'Estado desconhecido';
+    var tipos = Object.keys(st.por_tipo || {}).map(function(t) {
+      var i = st.por_tipo[t];
+      return '<li>' + escapeHtml(i.rotulo) + ': ' + escapeHtml(String(i.referencia_data).split('-').reverse().join('/')) +
+        ' (' + (i.situacao === 'em_dia' ? 'em dia' : 'desatualizada há ' + escapeHtml(i.defasagem_dias) + ' dia(s)') + (i.sintetico ? ', demonstração' : '') + ')</li>';
+    }).join('');
+    return '<div class="alert-banner ' + classe + '" role="status"><strong>' + escapeHtml(rotulo) + ':</strong> ' + escapeHtml(st.mensagem) +
+      (tipos ? '<ul class="text-xs">' + tipos + '</ul>' : '') + '</div>';
+  }
+
+  async function loadAtualizacao() {
+    try {
+      var result = await callServer('apiAtualizacaoStatus', [], { quiet: true, silent: true });
+      var html = renderAtualizacao(result.data);
+      ATUALIZACAO_ALVOS.forEach(function(id) {
+        var alvo = document.getElementById(id);
+        if (alvo) alvo.innerHTML = html;
+      });
+    } catch (err) {
+      /* perfil sem acesso ao painel analítico: a faixa simplesmente não aparece */
+    }
+  }
+
+  // Resultados de decisão gravados: a origem dos dados vem da planilha (decidida no servidor) e o alerta também.
+  var ORIGEM_ROTULO = { sintetico: 'Sintético', real: 'Real', calculo_interno: 'Cálculo interno', desconhecido: 'Desconhecido' };
+
+  function renderResultadosDecisao(data) {
+    var rows = data && Array.isArray(data.rows) ? data.rows : [];
+    if (!rows.length) return '<p class="muted">Nenhum resultado de decisão gravado.</p>';
+    var alertas = [];
+    rows.forEach(function(r) { if (r.alerta && alertas.indexOf(r.alerta) === -1) alertas.push(r.alerta); });
+    var faixa = alertas.map(function(a) {
+      return '<div class="alert-banner alert-banner-warning" role="alert"><strong>⚠ ' + escapeHtml(a) + '</strong></div>';
+    }).join('');
+    var corpo = rows.map(function(r) {
+      var origem = ORIGEM_ROTULO[r.origem_dados] || ORIGEM_ROTULO.desconhecido;
+      var prov = r.proveniencia || {};
+      var provTexto = prov.arquivo ? prov.arquivo + (prov.sha256_curto ? ' · SHA-256 ' + prov.sha256_curto + '…' : '') : '—';
+      var aviso = r.alerta ? '<div class="text-xs"><strong>⚠ ' + escapeHtml(r.alerta) + '</strong></div>' : '';
+      var conflito = prov.conflito ? '<div class="text-xs">Proveniência em conflito: tratado como sintético.</div>' : '';
+      return '<tr' + (r.alerta ? ' class="row-alerta"' : '') + '><td>' + escapeHtml(String(r.created_at || '').slice(0, 10)) + '</td><td>' +
+        escapeHtml(r.method) + '</td><td>' + escapeHtml(r.recommendation) + aviso + conflito + '</td><td>' +
+        (r.consistency_ratio === null || r.consistency_ratio === undefined ? '—' : escapeHtml(r.consistency_ratio)) + '</td><td>' +
+        escapeHtml(origem) + '</td><td>' + escapeHtml(provTexto) + '</td></tr>';
+    }).join('');
+    var nota = data.truncado ? '<p class="muted text-xs">Mostrando ' + rows.length + ' de ' + escapeHtml(data.total) + ' resultados.</p>' : '';
+    return faixa + '<div class="result-scroll"><table class="result-table"><thead><tr><th>Data</th><th>Método</th><th>Recomendação</th><th>RC</th><th>Origem dos dados</th><th>Proveniência</th></tr></thead><tbody>' +
+      corpo + '</tbody></table></div>' + nota;
+  }
+
+  async function loadDecisionResults() {
+    var alvo = document.getElementById('decisionresult-lista');
+    try {
+      var result = await callServer('apiDecisionResults', [{}, { limit: 100 }]);
+      if (alvo) alvo.innerHTML = renderResultadosDecisao(result.data);
+    } catch (err) {
+      if (alvo) alvo.textContent = 'Não foi possível carregar os resultados gravados.';
+    }
+  }
+
+  async function loadNcaSem() {
+    try {
+      await callServer('apiNcaSemDashboard', [{}]);
+    } catch (err) {
+      /* toast já tratado em callServer */
+    }
+  }
+
+  // CRUD genérico com carregamento sob demanda (lazy loading): a lista abre com a primeira página e o resto
+  // vem por "Carregar mais" ou automaticamente quando o fim da tabela entra na tela (IntersectionObserver).
+  var LIST_PAGE_SIZE = 25;
+  var listState = {};       // listViewId -> { entity, page, hasNext, loading }
+  var listObservers = {};   // listViewId -> IntersectionObserver
+
+  // Ações específicas por linha, além de Editar/Excluir. Cada uma chama um endpoint e mostra o resultado no modal.
+  var ROW_ACTIONS = {
+    visual_assessments: [{ action: 'calc-iqv', label: 'Calcular IQV', icon: 'calculate' }],
+    soil_samples: [{ action: 'sample-report', label: 'Relatório', icon: 'description' }],
+    plots: [{ action: 'plot-report', label: 'Recomendações', icon: 'tips_and_updates' }]
+  };
+
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').substring(0, 60); }
+
+  function renderRow(row, entity) {
+    var keys = Object.keys(row).filter(function(k) { return k !== 'id' && k !== 'created_at' && k !== 'updated_at' && k !== 'password_plain'; });
+    var preview = keys.slice(0, 3).map(function(k) { return '<td>' + esc(row[k]) + '</td>'; }).join('');
+    var isActive = row.active !== undefined ? String(row.active) === 'true' : null;
+    var statusBadge = isActive !== null
+      ? '<span class="badge ' + (isActive ? 'badge-success' : 'badge-neutral') + '">' + (isActive ? 'Ativo' : 'Inativo') + '</span>'
+      : (row.status ? '<span class="badge badge-info">' + esc(row.status) + '</span>' : '');
+    var shortId = row.id ? esc(String(row.id).substring(0, 8)) : '—';
+    var extras = (ROW_ACTIONS[entity] || []).map(function(a) {
+      return '<button class="btn btn-sm btn-secondary" data-action="' + a.action + '" data-entity="' + esc(entity) + '" data-id="' + esc(row.id) + '" aria-label="' + esc(a.label) + '">' +
+        '<i class="material-icons" style="font-size:14px">' + a.icon + '</i> ' + esc(a.label) +
+      '</button>';
+    }).join('');
+    return '<tr>' +
+      '<td class="text-muted text-xs">' + shortId + '</td>' +
+      preview +
+      '<td>' + statusBadge + '</td>' +
+      '<td>' +
+        '<div class="flex gap-2">' + extras +
+          '<button class="btn btn-sm btn-secondary" data-action="edit" data-entity="' + esc(entity) + '" data-id="' + esc(row.id) + '">' +
+            '<i class="material-icons" style="font-size:14px">edit</i> Editar' +
+          '</button>' +
+          '<button class="btn btn-sm btn-danger" data-action="delete" data-entity="' + esc(entity) + '" data-id="' + esc(row.id) + '">' +
+            '<i class="material-icons" style="font-size:14px">delete</i>' +
+          '</button>' +
+        '</div>' +
+      '</td></tr>';
+  }
+
+  function clearListMore(listViewId, container) {
+    if (listObservers[listViewId]) { listObservers[listViewId].disconnect(); delete listObservers[listViewId]; }
+    var old = container.querySelector('[data-list-more]');
+    if (old) old.remove();
+  }
+
+  function addListMore(listViewId, container, shown, total) {
+    var row = document.createElement('tr');
+    row.setAttribute('data-list-more', listViewId);
+    var cell = document.createElement('td');
+    cell.colSpan = 99;
+    cell.style.textAlign = 'center';
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm btn-secondary';
+    button.setAttribute('data-action', 'load-more');
+    button.setAttribute('data-view-id', listViewId);
+    button.textContent = 'Carregar mais (' + shown + (total ? ' de ' + total : '') + ')';
+    cell.appendChild(button);
+    row.appendChild(cell);
+    container.appendChild(row);
+    if ('IntersectionObserver' in window) {
+      var observer = new IntersectionObserver(function(entries) {
+        if (entries.some(function(e) { return e.isIntersecting; })) loadMore(listViewId);
+      }, { rootMargin: '200px' });
+      observer.observe(row);
+      listObservers[listViewId] = observer;
+    }
+  }
+
+  function loadMore(listViewId) {
+    var st = listState[listViewId];
+    if (st && st.hasNext && !st.loading) loadList(st.entity, listViewId, true);
+  }
+
+  function hasActiveFilters(listViewId) {
+    var view = document.getElementById(listViewId);
+    if (!view) return false;
+    var filterInputs = view.querySelectorAll('input[data-filter]');
+    for (var i = 0; i < filterInputs.length; i++) {
+      if (filterInputs[i].value && filterInputs[i].value.trim().length > 0) return true;
+    }
+    return false;
+  }
+
+  async function loadList(entity, listViewId, append) {
+    var st = append && listState[listViewId] ? listState[listViewId] : { entity: entity, page: 0, hasNext: false, loading: false, shown: 0 };
+    if (st.loading) return;
+    listState[listViewId] = st;
+    st.loading = true;
+    try {
+      var result = await callServer('apiList', [entity, {}, { page: st.page + 1, pageSize: LIST_PAGE_SIZE }], { quiet: !!append });
+      if (!result || !result.data) return;
+      var container = document.querySelector('#' + listViewId + ' [data-list-body]');
+      if (!container) return;
+      var rows = Array.isArray(result.data) ? result.data : (result.data.rows || []);
+      clearListMore(listViewId, container);
+      if (!append) { container.innerHTML = ''; st.shown = 0; }
+      if (rows.length === 0 && !append) {
+        // Detectar contexto do empty state
+        var hasFilters = hasActiveFilters(listViewId);
+        if (hasFilters) {
+          // Empty state filtrado
+          container.innerHTML =
+            '<tr><td colspan="99">' +
+              '<div class="empty-state empty-state--filtered">' +
+                '<div class="empty-state__icon"><i class="material-icons">filter_list_off</i></div>' +
+                '<p class="empty-state__title">Nenhum resultado encontrado</p>' +
+                '<p class="empty-state__desc">Sua busca não retornou resultados. Tente ajustar os filtros ou limpar a pesquisa.</p>' +
+                '<div class="empty-state__actions">' +
+                  '<button class="btn btn-secondary btn-sm" data-action="clear-filters"><i class="material-icons" style="font-size:16px">clear</i> Limpar Filtros</button>' +
+                '</div>' +
+              '</div>' +
+            '</td></tr>';
+        } else {
+          // Empty state inicial (sem dados) - renderizar o empty state padrão do view
+          var emptyRow = container.querySelector('[data-empty-row]');
+          if (!emptyRow) {
+            // Fallback genérico se não houver empty state customizado
+            container.innerHTML =
+              '<tr><td colspan="99">' +
+                '<div class="empty-state">' +
+                  '<div class="empty-state__icon"><i class="material-icons">inbox</i></div>' +
+                  '<p class="empty-state__title">Nenhum registro encontrado</p>' +
+                '</div>' +
+              '</td></tr>';
+          }
+          // Caso contrário, o HTML já tem o empty state customizado e ele aparecerá
+        }
+        st.hasNext = false;
+        return;
+      }
+      container.insertAdjacentHTML('beforeend', rows.map(function(row) { return renderRow(row, entity); }).join(''));
+      st.page += 1;
+      st.shown += rows.length;
+      st.hasNext = !Array.isArray(result.data) && !!result.data.hasNext;
+      if (st.hasNext) addListMore(listViewId, container, st.shown, result.data.total);
+    } catch (e) {
+      // Empty state de erro
+      var container = document.querySelector('#' + listViewId + ' [data-list-body]');
+      if (container && !append) {
+        container.innerHTML =
+          '<tr><td colspan="99">' +
+            '<div class="empty-state empty-state--error">' +
+              '<div class="empty-state__icon"><i class="material-icons">error_outline</i></div>' +
+              '<p class="empty-state__title">Erro ao carregar dados</p>' +
+              '<p class="empty-state__desc">Não foi possível carregar a lista. Verifique sua conexão e tente novamente.</p>' +
+              '<div class="empty-state__actions">' +
+                '<button class="btn btn-primary btn-sm" data-action="load-list" data-entity="' + entity + '"><i class="material-icons" style="font-size:16px">refresh</i> Tentar Novamente</button>' +
+              '</div>' +
+            '</div>' +
+          '</td></tr>';
+      }
+    } finally { st.loading = false; }
+  }
+
+  function confirmDelete(entity, id) {
+    var dialog = document.getElementById('confirm-dialog');
+    if (!dialog) {
+      if (!confirm('Excluir este registro?')) return;
+      doDelete(entity, id);
+      return;
+    }
+    dialog.classList.remove('hidden');
+    document.getElementById('confirm-yes').onclick = function() {
+      dialog.classList.add('hidden');
+      doDelete(entity, id);
+    };
+    document.getElementById('confirm-no').onclick = function() {
+      dialog.classList.add('hidden');
+    };
+  }
+
+  async function doDelete(entity, id) {
+    try {
+      await callServer('apiDelete', [entity, id]);
+      toast('Registro excluído.', 'success');
+      var def = ROUTE_TO_VIEW[state.route];
+      if (def && def.entity) loadList(def.entity, def.listView);
+    } catch (e) { /* toast já mostrado em callServer */ }
+  }
+
+  // ========================================================
+  // FORMULÁRIO GERADO PELO ESQUEMA (apiSchema(entity).form)
+  // ========================================================
+  // Um só formulário (RecordFormView) para qualquer entidade: os campos vêm do servidor, com rótulo, tipo,
+  // referência e obrigatoriedade. A validação que vale é a do servidor; aqui só se evita ida e volta à toa.
+  var ENTITY_NAMES = {
+    properties: 'propriedade', plots: 'talhão/parcela', agroforestry_systems: 'sistema agroflorestal',
+    soil_samples: 'amostra de solo', visual_assessments: 'avaliação visual', management_practices: 'prática de manejo',
+    fire_events: 'evento de fogo', literature_sources: 'fonte literária', decision_criteria: 'critério de decisão',
+    decision_scenarios: 'cenário de decisão', users: 'usuário', roles: 'papel', species: 'espécie',
+    visual_indicators: 'indicador visual', comparisons: 'comparação', recommendations: 'recomendação'
+  };
+  var REF_LABEL_KEYS = ['name', 'common_name', 'scientific_name', 'sample_code', 'username', 'display_name', 'full_name', 'title', 'goal', 'code'];
+  var REF_PAGE_SIZE = 200;
+  var formState = null;   // { entity, id, fields, returnRoute, saving }
+  var formRequest = 0;    // descarta respostas de um formulário aberto antes do atual
+
+  function rowsOf(result) {
+    var data = result && result.data;
+    if (Array.isArray(data)) return data;
+    return data && Array.isArray(data.rows) ? data.rows : [];
+  }
+
+  function isTrue(value) { return value === true || String(value).toLowerCase() === 'true'; }
+
+  function refLabel(row) {
+    for (var i = 0; i < REF_LABEL_KEYS.length; i++) {
+      var v = row[REF_LABEL_KEYS[i]];
+      if (v !== undefined && v !== null && String(v) !== '') return String(v);
+    }
+    return String(row.id || '');
+  }
+
+  function optionsHtml(options, value, placeholder) {
+    var atual = value === undefined || value === null ? '' : String(value);
+    var achou = false;
+    var html = '<option value="">' + escapeHtml(placeholder || '— selecione —') + '</option>' + options.map(function(o) {
+      var sel = String(o.value) === atual;
+      if (sel) achou = true;
+      return '<option value="' + escapeHtml(o.value) + '"' + (sel ? ' selected' : '') + '>' + escapeHtml(o.label) + '</option>';
+    }).join('');
+    // Valor gravado que não está na lista (ex.: fora das primeiras 200 linhas) não some ao editar.
+    if (atual && !achou) html += '<option value="' + escapeHtml(atual) + '" selected>' + escapeHtml(atual) + '</option>';
+    return html;
+  }
+
+  /** HTML de um campo. refRows: linhas da entidade referenciada, ou null se não deu para carregar (vira texto). */
+  function fieldHtml(field, value, refRows, editing) {
+    var id = 'rf-' + field.name;
+    var req = field.required && !(editing && field.createOnly) ? ' required aria-required="true"' : '';
+    var v = value === undefined || value === null ? '' : value;
+    var base = ' id="' + escapeHtml(id) + '" name="' + escapeHtml(field.name) + '"' + req;
+    var input;
+    switch (field.type) {
+      case 'boolean':
+        input = '<input type="checkbox"' + base + (isTrue(v) ? ' checked' : '') + '>';
+        break;
+      case 'textarea':
+        input = '<textarea class="form-control" rows="3"' + base + '>' + escapeHtml(v) + '</textarea>';
+        break;
+      case 'select':
+        input = '<select class="form-control"' + base + '>' + optionsHtml(field.options || [], v) + '</select>';
+        break;
+      case 'reference':
+        input = refRows
+          ? '<select class="form-control"' + base + '>' + optionsHtml(refRows.map(function(r) { return { value: r.id, label: refLabel(r) }; }), v) + '</select>'
+          : '<input class="form-control" type="text"' + base + ' value="' + escapeHtml(v) + '" placeholder="Identificador">';
+        break;
+      case 'number':
+        input = '<input class="form-control" type="number" step="any"' + base + ' value="' + escapeHtml(v) + '">';
+        break;
+      case 'date':
+        input = '<input class="form-control" type="date"' + base + ' value="' + escapeHtml(String(v).substring(0, 10)) + '">';
+        break;
+      case 'datetime':
+        input = '<input class="form-control" type="datetime-local"' + base + ' value="' + escapeHtml(String(v).substring(0, 16)) + '">';
+        break;
+      case 'password':
+        input = '<input class="form-control" type="password" autocomplete="new-password"' + base + '>';
+        break;
+      case 'email': case 'url':
+        input = '<input class="form-control" type="' + field.type + '"' + base + ' value="' + escapeHtml(v) + '">';
+        break;
+      default:
+        input = '<input class="form-control" type="text"' + base + ' value="' + escapeHtml(v) + '">';
+    }
+    var wide = field.type === 'textarea' ? ' style="grid-column:1/-1"' : '';
+    return '<div class="form-group"' + wide + '>' +
+      '<label class="form-label' + (req ? ' required' : '') + '" for="' + escapeHtml(id) + '">' + escapeHtml(field.label || field.name) + (req ? ' *' : '') + '</label>' +
+      input + '</div>';
+  }
+
+  function formHtml(fields, record, refs, editing) {
+    return fields
+      .filter(function(f) { return !(editing && f.createOnly); })
+      .map(function(f) { return fieldHtml(f, record[f.name], f.ref ? refs[f.ref] || null : null, editing); })
+      .join('');
+  }
+
+  /** Lê os campos do formulário. Na edição, campos só de criação (senha inicial) ficam de fora. */
+  function collectForm(fields, editing) {
+    var payload = {};
+    var missing = [];
+    fields.forEach(function(f) {
+      if (editing && f.createOnly) return;
+      var el = document.getElementById('rf-' + f.name);
+      if (!el) return;
+      if (el.classList) el.classList.remove('error');
+      var value;
+      if (f.type === 'boolean') value = !!el.checked;
+      else {
+        value = f.type === 'password' ? String(el.value || '') : String(el.value == null ? '' : el.value).trim();
+        if (f.type === 'number' && value !== '' && isFinite(Number(value))) value = Number(value);
+      }
+      if (f.required && value === '') {
+        missing.push(f.label || f.name);
+        if (el.classList) el.classList.add('error');
+      }
+      // Na criação, campo vazio não vai; na edição vai vazio para permitir limpar o valor.
+      if (value === '' && !editing) return;
+      payload[f.name] = value;
+    });
+    return { payload: payload, missing: missing };
+  }
+
+  /** Linhas das entidades referenciadas; sem permissão de leitura o campo vira texto em vez de travar o formulário. */
+  async function loadReferences(fields) {
+    var refs = {};
+    var nomes = fields.map(function(f) { return f.ref; }).filter(function(r, i, all) { return r && all.indexOf(r) === i; });
+    await Promise.all(nomes.map(function(ref) {
+      return callServer('apiList', [ref, {}, { page: 1, pageSize: REF_PAGE_SIZE }], { quiet: true, silent: true })
+        .then(function(result) { refs[ref] = rowsOf(result); })
+        .catch(function() { refs[ref] = null; });
+    }));
+    return refs;
+  }
+
+  async function openForm(entity, id) {
+    if (!entity) return;
+    var pedido = ++formRequest;
+    try {
+      var schema = await callServer('apiSchema', [entity]);
+      var fields = (schema && schema.data && schema.data.form) || [];
+      var record = {};
+      if (id) {
+        var found = rowsOf(await callServer('apiList', [entity, { id: id }, { page: 1, pageSize: 1 }]));
+        if (!found.length) { toast('Registro não encontrado ou fora do seu escopo.', 'error'); return; }
+        record = found[0];
+      }
+      var refs = await loadReferences(fields);
+      if (pedido !== formRequest) return;
+      formState = { entity: entity, id: id || null, fields: fields, returnRoute: state.route, saving: false };
+      var nome = ENTITY_NAMES[entity] || entity;
+      var title = document.getElementById('record-form-title');
+      if (title) title.textContent = (id ? 'Editar ' : 'Cadastrar ') + nome;
+      var container = document.getElementById('record-form-fields');
+      if (container) container.innerHTML = formHtml(fields, record, refs, !!id);
+      show('record-form-view');
+      updateBreadcrumbs(state.route, id ? 'Editar' : 'Novo');
+      var first = fields.filter(function(f) { return !(id && f.createOnly); })[0];
+      var firstEl = first && document.getElementById('rf-' + first.name);
+      if (firstEl && firstEl.focus) firstEl.focus();
+    } catch (e) { /* toast já mostrado em callServer */ }
+  }
+
+  async function saveForm() {
+    if (!formState || formState.saving) return;
+    var lido = collectForm(formState.fields, !!formState.id);
+    if (lido.missing.length) { toast('Preencha: ' + lido.missing.join(', ') + '.', 'warning'); return; }
+    formState.saving = true;
+    var atual = formState;
+    try {
+      if (atual.id) await callServer('apiUpdate', [atual.entity, atual.id, lido.payload]);
+      else await callServer('apiCreate', [atual.entity, lido.payload]);
+      toast(atual.id ? 'Registro atualizado.' : 'Registro criado.', 'success');
+      formState = null;
+      route(atual.returnRoute);
+    } catch (e) {
+      /* toast já mostrado em callServer; o formulário continua aberto para corrigir */
+    } finally { atual.saving = false; }
+  }
+
+  function closeForm() {
+    var back = formState ? formState.returnRoute : state.route;
+    formState = null;
+    formRequest++;
+    route(back);
+  }
+
+  // ========================================================
+  // RESULTADOS NO MODAL (IQV, relatórios) E AÇÕES DE TELA
+  // ========================================================
+  function prettyKey(key) { return String(key).replace(/_/g, ' '); }
+
+  function formatScalar(v) {
+    if (v === null || v === undefined || v === '') return '—';
+    if (typeof v === 'number') return escapeHtml(Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000));
+    if (typeof v === 'boolean') return v ? 'sim' : 'não';
+    return escapeHtml(v);
+  }
+
+  /** Rótulo e explicação em linguagem cotidiana de cada parâmetro do laudo (camada 1, P6). */
+  var PARAMETROS_LAUDO = {
+    ph: ['pH em água', 'acidez do solo: quanto menor, mais ácido'],
+    organic_matter: ['Matéria orgânica', 'fonte de nutrientes e de estrutura do solo'],
+    p: ['Fósforo disponível', 'nutriente que a planta absorve em pequena quantidade; a interpretação depende da argila'],
+    k: ['Potássio', 'nutriente que sustenta a produção e a resistência da planta'],
+    ca: ['Cálcio', 'nutriente que também corrige a acidez'],
+    mg: ['Magnésio', 'nutriente que também ajuda a corrigir a acidez'],
+    al: ['Alumínio trocável', 'tóxico para as raízes quando em excesso'],
+    h_al: ['Acidez potencial (H+Al)', 'acidez que a correção neutraliza'],
+    ctc: ['Capacidade de troca (CTC)', 'quantidade de nutrientes que o solo consegue reter'],
+    base_saturation: ['Saturação por bases (V%)', 'parte da CTC ocupada por nutrientes'],
+    clay_pct: ['Argila', 'define a classe textural e a interpretação do fósforo']
+  };
+  var CLASSE_LAUDO = { 'muito baixo': 'Muito baixo', 'baixo': 'Baixo', 'médio': 'Médio', 'adequado': 'Adequado', 'alto': 'Alto', 'muito alto': 'Muito alto', 'nao_analisado': 'Não analisado', 'sem_referencia_textural': 'Sem argila para interpretar', 'sem_referencia_extrator': 'Sem tabela para o extrator' };
+  var CLASSE_INDICE = { 'bom': 'Bom', 'médio': 'Médio', 'baixo': 'Baixo', 'crítico': 'Crítico', 'sem_dados': 'Sem dados' };
+
+  /**
+   * Laudo de solo em 4 camadas: o que significa, o que observamos (com unidade), como interpretamos e o que fazer.
+   * Índice verde nunca aparece com limitante crítico (falsa certeza). Todo texto do servidor passa por escapeHtml.
+   */
+  function renderLaudo(report) {
+    if (!report || typeof report !== 'object') return '<span class="muted">Relatório indisponível.</span>';
+    var unidades = report.unidades || {};
+    var quim = (report.chemical || [])[0] || {};
+    var fis = (report.physical || [])[0] || {};
+    var interp = report.interpretation || {};
+    var chem = interp.chemical || {};
+    var indice = report.indice || {};
+    var vazio = function(v) { return v === undefined || v === null || v === ''; };
+
+    // Camada 2: valores observados, uma coluna por parâmetro, com a unidade no cabeçalho.
+    var campos = Object.keys(PARAMETROS_LAUDO).filter(function(c) { return !vazio(quim[c]) || !vazio(fis[c]); });
+    var valores = campos.map(function(c) { return vazio(quim[c]) ? fis[c] : quim[c]; });
+    var cabecalhos = campos.map(function(c) {
+      var unidade = unidades[c];
+      return '<th>' + escapeHtml(PARAMETROS_LAUDO[c][0]) + (unidade ? ' (' + escapeHtml(unidade) + ')' : '') + '</th>';
+    }).join('');
+    var camada2 = campos.length
+      ? '<div class="result-scroll"><table class="result-table"><thead><tr>' + cabecalhos + '</tr></thead><tbody><tr>' +
+        valores.map(function(v) { return '<td>' + formatScalar(v) + '</td>'; }).join('') + '</tr></tbody></table></div>'
+      : '<p class="muted">Nenhuma análise química registrada para esta amostra.</p>';
+
+    // Camada 3: classes de interpretação e índice. Selo verde não aparece com limitante crítico.
+    var selos = [['ph_class', 'pH'], ['v_pct_class', 'V%'], ['mos_class', 'Matéria orgânica'], ['al_class', 'Alumínio'], ['p_class', 'Fósforo'], ['ctc_class', 'CTC']]
+      .filter(function(par) { return chem[par[0]] !== undefined; })
+      .map(function(par) {
+        var classe = chem[par[0]];
+        var badge = classe === 'nao_analisado' || classe === 'sem_referencia_textural' || classe === 'sem_referencia_extrator' ? 'badge-pendencia'
+          : classe === 'baixo' || classe === 'muito baixo' ? 'metric-badge-warning' : 'metric-badge';
+        var pendente = par[0] === 'p_class' && chem.p_referencia && chem.p_referencia.status !== 'validada' ? ' (referência pendente)' : '';
+        return '<span class="' + badge + '">' + escapeHtml(par[1]) + ': ' + escapeHtml(CLASSE_LAUDO[classe] || classe) + escapeHtml(pendente) + '</span>';
+      }).join(' ');
+    var classeIndice = indice.classification || 'sem_dados';
+    var badgeIndice = classeIndice === 'sem_dados' ? 'badge-pendencia'
+      : (classeIndice === 'bom' && !indice.alerta_limitante) ? 'metric-badge-success'
+      : (classeIndice === 'bom' || classeIndice === 'médio') ? 'metric-badge-warning' : 'metric-badge-danger';
+    var indiceHtml = indice.iqs === undefined ? '' :
+      '<p><span class="' + badgeIndice + '">' + escapeHtml(indice.iqs === null ? 'Sem nota' : 'Nota ' + indice.iqs + ' de 100') +
+      ' · ' + escapeHtml(CLASSE_INDICE[classeIndice] || classeIndice) + '</span></p>' +
+      (indice.rotulo ? '<p class="laudo-camada__texto">' + escapeHtml(indice.rotulo) + '</p>' : '');
+    var limitantes = (indice.limitantes || []).map(function(t) {
+      return '<div class="alert-banner alert-banner-warning alerta-limitante"><div class="alert-banner__desc">Limitante crítico: ' + escapeHtml(t) + '</div></div>';
+    }).join('');
+    var provisorio = indice.aviso_provisorio ? '<p class="badge-pendencia">' + escapeHtml(indice.aviso_provisorio) + '</p>' : '';
+    var camada3 = (selos ? '<p>' + selos + '</p>' : '') + indiceHtml + limitantes + provisorio +
+      (chem.p_referencia ? '<p class="muted text-xs">Fósforo: ' + escapeHtml(chem.p_referencia.extrator) + ' · ' + escapeHtml(chem.p_referencia.unidade) +
+        ' · camada ' + escapeHtml((chem.p_referencia.profundidade_cm || []).join(' a ')) + ' cm · fonte ' + escapeHtml(chem.p_referencia.fonte_id) + '</p>' : '') +
+      (chem.avisos || []).map(function(a) { return '<p class="muted">' + escapeHtml(a) + '</p>'; }).join('');
+
+    // Camada 4: o que fazer. Sem contexto de uso, as duas leituras aparecem rotuladas (D-07).
+    var leituras = chem.leituras || {};
+    var passos = [];
+    if (chem.contexto) {
+      (chem.issues || []).forEach(function(t) { passos.push(escapeHtml(t)); });
+    } else {
+      if (leituras.conservacao) passos.push('<strong>Conservação e SAF:</strong> ' + leituras.conservacao.map(escapeHtml).join(' '));
+      if (leituras.lavoura_anual) passos.push('<strong>Lavoura anual:</strong> ' + leituras.lavoura_anual.map(escapeHtml).join(' '));
+    }
+    var camada4 = (passos.length ? '<ol>' + passos.map(function(p) { return '<li>' + p + '</li>'; }).join('') + '</ol>' : '') +
+      (interp.summary ? '<p class="muted">' + escapeHtml(interp.summary) + '</p>' : '');
+
+    function camada(numero, titulo, texto, corpo) {
+      return '<section class="laudo-camada" data-camada="' + numero + '"><h4 class="laudo-camada__titulo"><span class="laudo-camada__num">' +
+        numero + '</span>' + escapeHtml(titulo) + '</h4>' +
+        (texto ? '<p class="laudo-camada__texto">' + escapeHtml(texto) + '</p>' : '') + corpo + '</section>';
+    }
+    var explicacao = campos.map(function(c) { return PARAMETROS_LAUDO[c][0] + ': ' + PARAMETROS_LAUDO[c][1]; }).join('. ');
+    return '<div class="laudo">' +
+      camada(1, 'O que significa?', explicacao, '') +
+      camada(2, 'O que observamos?', '', camada2) +
+      camada(3, 'Como interpretamos?', 'Classes de referência para o Cerrado. Índice e limitantes são triagem, não laudo.', camada3) +
+      camada(4, 'O que fazer?', 'Ações em passos realizáveis; confirme com técnico de ATER antes de aplicar.', camada4) +
+      '</div>';
+  }
+
+  /**
+   * Explicação de uma recomendação em 4 blocos (por que, o que sustenta, o que pode mudar, como acompanhar).
+   * Todo texto vindo do servidor passa por escapeHtml. Fonte sem registro aparece como "a registrar".
+   */
+  var ORIGEM_EVIDENCIA = { medido: 'medido', informado: 'informado', ausente: 'ausente' };
+  var TIPO_SUSTENTO = { experimental: 'evidência experimental', orientacao_tecnica: 'orientação técnica', hipotese: 'hipótese', experiencia_campo: 'experiência de campo', proposta_operacional: 'proposta operacional a validar em campo' };
+
+  function renderBlocos(rec) {
+    if (!rec || typeof rec !== 'object') return '<span class="muted">Sem recomendação.</span>';
+    var especies = Array.isArray(rec.especies) ? '<ul class="blocos-especies">' + rec.especies.map(function(e) {
+      return '<li>' + escapeHtml(e.nome) + ' <span class="muted">(' + escapeHtml(e.origem) + ', risco de invasão ' + escapeHtml(e.risco_invasao) + ')</span></li>';
+    }).join('') + '</ul>' : '';
+    var sombra = rec.alvo_sombra && rec.alvo_sombra.status === 'operacional_a_validar'
+      ? ' <span class="muted">· sombra ' + escapeHtml(rec.alvo_sombra.min) + '–' + escapeHtml(rec.alvo_sombra.max) + '% (faixa operacional a validar em campo)</span>'
+      : (rec.shade_target ? ' <span class="muted">· sombra ' + escapeHtml(rec.shade_target) + '</span>' : '');
+    var cabecalho = '<div class="blocos-cabecalho"><strong>' + escapeHtml(rec.arrangement || rec.issue || rec.action || 'Recomendação') + '</strong>' +
+      sombra + especies + '</div>';
+    var blocos = rec.blocos || {
+      por_que: rec.por_que || [],
+      o_que_sustenta: rec.o_que_sustenta || [],
+      o_que_pode_mudar: rec.o_que_pode_mudar || [],
+      como_acompanhar: rec.como_acompanhar || []
+    };
+    var titulos = [['por_que', 'Por que sugerimos'], ['o_que_sustenta', 'O que sustenta a sugestão'], ['o_que_pode_mudar', 'O que pode mudar a decisão'], ['como_acompanhar', 'Como acompanhar']];
+    var corpo = titulos.map(function(t) {
+      var itens = (blocos[t[0]] || []).map(function(item) {
+        if (typeof item === 'string') return '<li>' + escapeHtml(item) + '</li>';
+        if (item.campo !== undefined) {
+          var dado = item.origem === 'ausente' ? '<span class="muted">não informado</span>'
+            : escapeHtml(item.valor) + (item.unidade ? ' ' + escapeHtml(item.unidade) : '');
+          return '<li>' + escapeHtml(item.campo) + ': ' + dado + (item.origem ? ' <span class="muted">(' + escapeHtml(ORIGEM_EVIDENCIA[item.origem] || item.origem) + ')</span>' : '') + '</li>';
+        }
+        if (item.texto !== undefined) {
+          var selo = item.fonte_id ? ' <span class="muted">(' + escapeHtml(TIPO_SUSTENTO[item.tipo] || item.tipo || '') + '; fonte: ' + escapeHtml(item.fonte_id) + ')</span>'
+            : item.tipo ? ' <span class="muted">(' + escapeHtml(TIPO_SUSTENTO[item.tipo] || item.tipo) + ')</span>'
+            : (item.fonte_pendente ? ' <span class="muted">(fonte: a registrar)</span>' : '');
+          return '<li>' + escapeHtml(item.texto) + selo + '</li>';
+        }
+        if (item.condicao !== undefined) return '<li>' + escapeHtml(item.condicao) + ': ' + escapeHtml(item.efeito) + '</li>';
+        if (item.indicador !== undefined) {
+          var prazo = item.tipo_prazo === 'proposta_operacional' ? ' (prazo: proposta operacional a validar em campo)' : item.tipo_prazo === 'fonte' ? ' (prazo da fonte ' + (item.fonte_id || '') + ')' : '';
+          return '<li>' + escapeHtml(item.indicador) + ' em ' + escapeHtml(item.prazo_dias) + ' dias' + escapeHtml(prazo) +
+            (item.metodo ? '<br><span class="muted">Como: ' + escapeHtml(item.metodo) + '</span>' : '') +
+            (item.gatilho_reavaliacao ? '<br><span class="muted">Reavaliar se: ' + escapeHtml(item.gatilho_reavaliacao) + '</span>' : '') + '</li>';
+        }
+        return '';
+      }).join('');
+      return '<section class="bloco" data-bloco="' + t[0] + '" aria-label="' + escapeHtml(t[1]) + '"><h4>' + escapeHtml(t[1]) + '</h4><ul>' + (itens || '<li class="muted">—</li>') + '</ul></section>';
+    }).join('');
+    var alerta = rec.soil_note ? '<p class="alert-banner">' + escapeHtml(rec.soil_note) + '</p>' : '';
+    return '<div class="recomendacao-blocos">' + cabecalho + alerta + corpo + '</div>';
+  }
+
+  /** Converte qualquer resposta em HTML escapado: objeto → lista de definições, lista de objetos → tabela. */
+  function renderValue(value, depth) {
+    depth = depth || 0;
+    if (value === null || value === undefined || typeof value !== 'object') return formatScalar(value);
+    if (depth > 3) return escapeHtml(JSON.stringify(value));
+    if (Array.isArray(value)) {
+      if (!value.length) return '<span class="muted">Nenhum registro.</span>';
+      if (value.every(function(v) { return v === null || typeof v !== 'object'; })) return value.map(formatScalar).join(', ');
+      var cols = [];
+      value.forEach(function(row) { Object.keys(row || {}).forEach(function(k) { if (cols.indexOf(k) === -1) cols.push(k); }); });
+      cols = cols.slice(0, 8);
+      return '<div class="result-scroll"><table class="result-table"><thead><tr>' +
+        cols.map(function(c) { return '<th>' + escapeHtml(prettyKey(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        value.map(function(row) {
+          return '<tr>' + cols.map(function(c) { return '<td>' + renderValue(row ? row[c] : null, depth + 1) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    var keys = Object.keys(value);
+    if (!keys.length) return '<span class="muted">Sem dados.</span>';
+    return '<dl class="result-dl">' + keys.map(function(k) {
+      return '<dt>' + escapeHtml(prettyKey(k)) + '</dt><dd>' + renderValue(value[k], depth + 1) + '</dd>';
+    }).join('') + '</dl>';
+  }
+
+  function showModal(title, html) {
+    var modal = document.getElementById('modal');
+    var titleEl = document.getElementById('modal-title');
+    var content = document.getElementById('modal-content');
+    if (titleEl) titleEl.textContent = title;
+    if (content) content.innerHTML = html;
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    var modal = document.getElementById('modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function runRowAction(action, entity, id) {
+    var def = {
+      'calc-iqv': { endpoint: 'apiVisualAssessmentCalculate', title: 'IQV da avaliação visual', reload: true },
+      'sample-report': { endpoint: 'apiSampleReport', title: 'Relatório da amostra de solo' },
+      'plot-report': { endpoint: 'apiPlotReport', title: 'Recomendações do talhão' }
+    }[action];
+    if (!def || !id) return;
+    try {
+      var result = await callServer(def.endpoint, [id]);
+      showModal(def.title, action === 'sample-report' ? renderLaudo(result.data) : renderValue(result.data));
+      if (def.reload) {
+        var rota = ROUTE_TO_VIEW[state.route];
+        if (rota && rota.entity === entity) loadList(rota.entity, rota.listView);
+      }
+    } catch (e) { /* toast já mostrado em callServer */ }
+  }
+
+  /** Preenche selects com data-ref (ex.: cenários, propriedades) com as linhas da entidade indicada. */
+  function fillRefSelects(viewId) {
+    var view = document.getElementById(viewId);
+    if (!view || !view.querySelectorAll) return;
+    view.querySelectorAll('select[data-ref]').forEach(function(select) {
+      var ref = select.getAttribute('data-ref');
+      var atual = select.value;
+      callServer('apiList', [ref, {}, { page: 1, pageSize: REF_PAGE_SIZE }], { quiet: true, silent: true })
+        .then(function(result) {
+          select.innerHTML = optionsHtml(rowsOf(result).map(function(r) { return { value: r.id, label: refLabel(r) }; }), atual);
+        })
+        .catch(function() { select.innerHTML = optionsHtml([], '', 'Sem acesso à lista'); });
+    });
+  }
+
+  function valueOf(id) {
+    var el = document.getElementById(id);
+    return el && el.value != null ? String(el.value).trim() : '';
+  }
+
+  // Cálculos AHP: o painel [data-calc] diz o endpoint; os campos [name] dentro dele viram os filtros.
+  var CALC_ENDPOINTS = ['apiAhpRanking', 'apiAhpSaveRanking', 'apiAhpWeights'];
+
+  async function runCalculation(btn) {
+    var panel = btn.closest ? btn.closest('[data-calc]') : null;
+    var view = btn.closest ? btn.closest('[data-view]') : null;
+    var endpoint = panel ? panel.getAttribute('data-calc') : '';
+    if (CALC_ENDPOINTS.indexOf(endpoint) === -1) return;
+    var filters = {};
+    var faltando = [];
+    panel.querySelectorAll('[name]').forEach(function(el) {
+      var v = String(el.value || '').trim();
+      if (v) filters[el.getAttribute('name')] = v;
+      else if (el.hasAttribute && el.hasAttribute('required')) faltando.push(el.getAttribute('name'));
+    });
+    if (faltando.length) { toast('Escolha o cenário (e o critério, se pedido) antes de calcular.', 'warning'); return; }
+    var out = view ? view.querySelector('[data-result]') : null;
+    try {
+      var result = await callServer(endpoint, [filters]);
+      if (out) { out.classList.remove('muted'); out.innerHTML = renderValue(result.data); }
+      if (endpoint === 'apiAhpSaveRanking') loadDecisionResults();
+    } catch (e) {
+      if (out) out.textContent = e && e.message ? e.message : 'Não foi possível calcular.';
+    }
+  }
+
+  // Relatórios da tela "Relatórios": cada tipo chama um endpoint já existente e mostra o resultado no modal.
+  var REPORTS = {
+    fertility: { title: 'Diagnóstico de fertilidade', needsProperty: true,
+      call: function(propertyId) { return callServer('apiSoilReport', [{ property_id: propertyId }]); } },
+    saf_inventory: { title: 'Inventário de SAFs',
+      call: function() { return callServer('apiList', ['agroforestry_systems', {}, { page: 1, pageSize: REF_PAGE_SIZE }]); } },
+    fire_impact: { title: 'Impacto de fogo (últimos 365 dias)',
+      call: function() { return callServer('apiFireRiskAnalysis', [{ last_days: 365 }]); } }
+  };
+
+  async function generateReport(type) {
+    var def = REPORTS[type];
+    if (!def) return;
+    var propertyId = valueOf('report-property');
+    if (def.needsProperty && !propertyId) { toast('Escolha a propriedade do diagnóstico.', 'warning'); return; }
+    try {
+      var result = await def.call(propertyId);
+      var data = result.data && Array.isArray(result.data.rows) ? result.data.rows : result.data;
+      showModal(def.title, renderValue(data));
+    } catch (e) { /* toast já mostrado em callServer */ }
+  }
+
+  function downloadText(filename, content, mime) {
+    // BOM para o Excel abrir acentos corretamente.
+    var blob = new Blob(['﻿' + content], { type: mime || 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  async function exportCsv() {
+    var entity = valueOf('export-entity') || 'properties';
+    try {
+      var result = await callServer('apiExportCsv', [entity, {}]);
+      var out = result.data || {};
+      if (!out.rows) { toast('Nada para exportar: a tabela está vazia ou fora do seu escopo.', 'info'); return; }
+      downloadText(out.filename || entity + '.csv', out.content || '');
+      toast(out.rows + ' linha(s) exportada(s).', 'success');
+    } catch (e) { /* toast já mostrado em callServer */ }
+  }
+
+  // Recomendações geradas (não as gravadas): cada uma com os quatro blocos, em ordem de prioridade.
+  function renderRecomendacoesGeradas(lista) {
+    if (!Array.isArray(lista) || !lista.length) return '<p class="muted">Nenhuma recomendação gerada para este escopo.</p>';
+    return lista.map(function(rec) {
+      return '<article class="card recomendacao" data-categoria="' + escapeHtml(rec.category) + '">' +
+        '<p class="muted text-xs">' + escapeHtml(rec.category) + ' · gravidade ' + escapeHtml(rec.severity || 'none') + '</p>' + renderBlocos(rec) + '</article>';
+    }).join('');
+  }
+
+  async function generateRecommendations() {
+    var out = document.getElementById('recommendation-generated');
+    var propertyId = valueOf('recommendation-property');
+    try {
+      var result = await callServer('apiRecommendationsPrioritized', [propertyId ? { property_id: propertyId } : {}]);
+      if (out) { out.classList.remove('muted'); out.innerHTML = renderRecomendacoesGeradas(result.data && result.data.prioritized_recommendations); }
+    } catch (e) {
+      if (out) out.textContent = 'Não foi possível gerar as recomendações.';
+    }
+  }
+
+  async function suggestAgroforestry() {
+    var goal = valueOf('saf-goal');
+    if (!goal) { toast('Escolha o objetivo do sistema.', 'warning'); return; }
+    var out = document.getElementById('saf-suggestion-result');
+    try {
+      var mes = valueOf('saf-month');
+      var result = await callServer('apiAgroforestrySuggestion', [{ goal: goal, soil_iqs_class: valueOf('saf-soil'), mes: mes ? Number(mes) : undefined }]);
+      if (out) out.innerHTML = renderBlocos(result.data);
+    } catch (e) { /* toast já mostrado em callServer */ }
+  }
+
+  // Preferências de interface: só deste navegador (localStorage), aplicadas como atributos no <html>.
+  var PREFS_KEY = 'chicomendes_ui_prefs';
+  var PREF_NAMES = ['ui_theme', 'table_density', 'area_unit', 'alerts_enabled'];
+
+  function readPrefs() {
+    try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function applyPrefs(prefs) {
+    var root = document.documentElement;
+    if (!root || !root.setAttribute) return;
+    root.setAttribute('data-ui-theme', prefs.ui_theme || 'verde_cerrado');
+    root.setAttribute('data-table-density', prefs.table_density || 'confortavel');
+  }
+
+  function settingsField(name) {
+    var view = document.getElementById('settings-view');
+    return view && view.querySelector ? view.querySelector('[name="' + name + '"]') : null;
+  }
+
+  function loadSettingsForm() {
+    var prefs = readPrefs();
+    PREF_NAMES.forEach(function(n) { var el = settingsField(n); if (el && prefs[n] !== undefined) el.value = prefs[n]; });
+  }
+
+  function saveSettings() {
+    var prefs = readPrefs();
+    PREF_NAMES.forEach(function(n) { var el = settingsField(n); if (el) prefs[n] = el.value; });
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      toast('Preferências salvas neste navegador.', 'success');
+    } catch (e) {
+      toast('Preferências aplicadas, mas o navegador não deixou guardá-las.', 'warning');
+    }
+    applyPrefs(prefs);
+  }
+
+  // Preparo de cada tela ao abrir a rota (listas auxiliares e preferências).
+  function prepareView(routeName, viewId) {
+    if (routeName === 'reports' || routeName === 'decisions' || routeName === 'decisionresults' || routeName === 'recommendations' || routeName === 'ahpmatrix') fillRefSelects(viewId);
+    if (routeName === 'settings') loadSettingsForm();
+  }
+
+  async function submitLogin(event) {
+    event.preventDefault();
+    var form = event.currentTarget;
+    var username = (form.username && form.username.value ? form.username.value : '').trim();
+    var password = form.password && form.password.value ? form.password.value : '';
+    var submit = document.getElementById('login-submit');
+    var submitLabel = submit ? submit.querySelector('span:first-child') : null;
+
+    if (!username || !password) {
+      loginFeedback('Por favor, preencha o usuário e a senha.');
+      if (!username) { var u = document.getElementById('login-username'); if (u) u.focus(); }
+      else if (!password) { var p = document.getElementById('login-password'); if (p) p.focus(); }
+      return;
+    }
+
+    loginFeedback('');
+    if (submit) submit.disabled = true;
+    if (submitLabel) submitLabel.textContent = 'Entrando...';
+
+    try {
+      var result = await callServer('apiLogin', [username, password]);
+      if (!result || result.ok === false) throw new Error(result && result.message ? result.message : 'Não foi possível entrar. Confira seus dados.');
+      var session = result.data || result;
+      state.user = session.user || { username: username };
+
+      // Guardar o token em memória (e no localStorage, quando disponível)
+      var sessionToken = result.data ? result.data.token : (result.token || null);
+      if (!sessionToken) throw new Error('Resposta de login sem token de sessão.');
+      setToken(sessionToken);
+
+      try {
+        localStorage.setItem('chicomendes_remembered_username', username);
+      } catch (storageErr) {}
+
+      if (submitLabel) submitLabel.textContent = 'Acesso liberado!';
+      if (submit) submit.style.background = '#388e3c';
+
+      if (form.password) form.password.value = '';
+      updateIdentity();
+
+      // Montar menu dinâmico após login
+      if (window.AppNavigation) window.AppNavigation.load();
+
+      route('dashboard');
+    } catch (err) {
+      loginFeedback(err.message || 'Não foi possível entrar. Confira seus dados e tente novamente.');
+    } finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.style.background = '';
+      }
+      if (submitLabel) submitLabel.textContent = 'Entrar no ChicoMendesNet';
+    }
+  }
+
+  function togglePassword() {
+    var input = document.getElementById('login-password');
+    var button = document.getElementById('login-password-toggle');
+    if (!input || !button) return;
+    var visible = input.type === 'text';
+    input.type = visible ? 'password' : 'text';
+    var icon = button.querySelector('.material-icons') || button.querySelector('i');
+    if (icon) icon.textContent = visible ? 'visibility' : 'visibility_off';
+    button.setAttribute('aria-label', visible ? 'Mostrar senha' : 'Ocultar senha');
+    button.setAttribute('aria-pressed', String(!visible));
+  }
+
+  function initLoginUX() {
+    var form = document.getElementById('login-form');
+    var toggleBtn = document.getElementById('login-password-toggle');
+    var userInput = document.getElementById('login-username');
+    var passInput = document.getElementById('login-password');
+
+    if (form) form.addEventListener('submit', submitLogin);
+    if (toggleBtn) toggleBtn.addEventListener('click', togglePassword);
+
+    if (userInput) {
+      userInput.addEventListener('input', function() { loginFeedback(''); });
+      try {
+        var remembered = localStorage.getItem('chicomendes_remembered_username');
+        if (remembered) {
+          userInput.value = remembered;
+          if (passInput) passInput.focus();
+        }
+      } catch (e) {}
+    }
+    if (passInput) {
+      passInput.addEventListener('input', function() { loginFeedback(''); });
+    }
+  }
+
+  // Delegação de eventos: rotas e ações CRUD
+  document.addEventListener('click', function(event) {
+    var routeButton = event.target.closest('[data-route]');
+    if (routeButton) route(routeButton.dataset.route);
+
+    var btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    var action = btn.getAttribute('data-action');
+    var entity = btn.getAttribute('data-entity');
+    var id = btn.getAttribute('data-id');
+    if (action === 'delete' && entity && id) confirmDelete(entity, id);
+    if (action === 'new-record') openForm(entity || (ROUTE_TO_VIEW[state.route] || {}).entity, null);
+    if (action === 'edit' && entity && id) openForm(entity, id);
+    if (action === 'save-record') saveForm();
+    if (action === 'back') closeForm();
+    if (action === 'retry') route(state.route);
+    if (action === 'close-modal') closeModal();
+    if (action === 'calc-iqv' || action === 'sample-report' || action === 'plot-report') runRowAction(action, entity, id);
+    if (action === 'calculate') runCalculation(btn);
+    if (action === 'generate-report') generateReport(btn.getAttribute('data-report-type'));
+    if (action === 'export-csv') exportCsv();
+    if (action === 'suggest-agroforestry') suggestAgroforestry();
+    if (action === 'retry-galeria-imagem') carregaImagemGaleria(Number(btn.getAttribute('data-indice')));
+    if (action === 'reload-galeria') loadGaleria();
+    if (action === 'generate-recommendations') generateRecommendations();
+    if (action === 'save-settings') saveSettings();
+    if (action === 'load-list' && entity) {
+      var def = Object.values(ROUTE_TO_VIEW).find(function(d) { return d.entity === entity; });
+      if (def) loadList(entity, def.listView);
+    }
+    if (action === 'logout') {
+      var logoutToken = getToken();
+      endLocalSession('');
+      toast('Sessão encerrada.', 'info');
+      // Invalida a sessão no servidor (falha de rede não impede o logout local).
+      try { google.script.run.withFailureHandler(function() {}).apiLogout(logoutToken); } catch (e) {}
+    }
+    if (action === 'load-more') loadMore(btn.getAttribute('data-view-id'));
+    if (action === 'refresh-dashboard') loadDashboard(true);
+    if (action === 'refresh-ncasem') loadNcaSem();
+    if (action === 'clear-filters') {
+      var view = btn.closest('[data-view]');
+      if (view) {
+        var filterInputs = view.querySelectorAll('input[data-filter]');
+        filterInputs.forEach(function(input) { input.value = ''; });
+        var def = ROUTE_TO_VIEW[state.route];
+        if (def && def.entity) loadList(def.entity, def.listView);
+      }
+    }
+  });
+
+  document.addEventListener('dashboard-loaded', function(event) {
+    var data = event.detail && event.detail.data ? event.detail.data : event.detail;
+    document.querySelectorAll('[data-kpi]').forEach(function(el) { el.textContent = data[el.dataset.kpi] || 0; });
+    
+    // Verificar se todos os KPIs são zero (novo usuário sem dados)
+    var totalKpis = (data.properties || 0) + (data.plots || 0) + (data.samples || 0) + 
+                    (data.visualAssessments || 0) + (data.fireEvents || 0) + (data.recommendations || 0);
+    var emptyState = document.getElementById('dashboard-empty');
+    var content = document.getElementById('dashboard-content');
+    
+    if (totalKpis === 0 && emptyState && content) {
+      emptyState.style.display = 'flex';
+      content.style.display = 'none';
+    } else if (emptyState && content) {
+      emptyState.style.display = 'none';
+      content.style.display = 'block';
+    }
+    
+    show('dashboard-view');
+  });
+
+  // Esc fecha o modal de resultados.
+  document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') closeModal();
+  });
+
+  // O formulário gerado não tem botão submit; Enter num campo não recarrega a página.
+  document.addEventListener('submit', function(event) {
+    if (event.target && event.target.id === 'record-form') { event.preventDefault(); saveForm(); }
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      initLoginUX();
+      initTooltips();
+      applyPrefs(readPrefs());
+      initSidebarToggle();
+    });
+  } else {
+    initLoginUX();
+    initTooltips();
+    applyPrefs(readPrefs());
+    initSidebarToggle();
+  }
+
+  // Sidebar mobile toggle - SIMPLIFICADO
+  function initSidebarToggle() {
+    var toggle = document.getElementById('sidebar-toggle');
+    var sidebar = document.getElementById('sidebar');
+    if (!toggle || !sidebar) return;
+    
+    toggle.addEventListener('click', function(e) {
+      e.stopPropagation();
+      sidebar.classList.toggle('open');
+    });
+    
+    // Fechar ao clicar fora (apenas mobile)
+    document.addEventListener('click', function(e) {
+      if (sidebar.classList.contains('open')) {
+        if (!sidebar.contains(e.target) && !toggle.contains(e.target)) {
+          sidebar.classList.remove('open');
+        }
+      }
+    });
+  }
+
+  // Ao recarregar a página, retoma a sessão se o token guardado ainda for válido.
+  function restoreSession() {
+    var token = getToken();
+    if (!token) return;
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(result) {
+        setLoading(false);
+        if (getToken() !== token) return; // o usuário saiu (ou a sessão caiu) enquanto a retomada respondia
+        if (!result || result.ok === false || !result.data) { setToken(''); show('login-view'); return; }
+        state.user = result.data;
+        updateIdentity();
+        if (window.AppNavigation) window.AppNavigation.load();
+        route(state.route || 'dashboard');
+      })
+      .withFailureHandler(function() { setLoading(false); show('login-view'); })
+      .apiCurrentUser(token);
+  }
+
+  // ========================================================
+  // BREADCRUMBS — Navegação hierárquica
+  // ========================================================
+  const ROUTE_HIERARCHY = {
+    'dashboard': [],
+    'properties': ['dashboard'],
+    'plots': ['dashboard', 'properties'],
+    'agroforestry': ['dashboard', 'properties', 'plots'],
+    'soil': ['dashboard', 'properties', 'plots'],
+    'visual': ['dashboard', 'properties', 'plots'],
+    'management': ['dashboard', 'properties', 'plots'],
+    'literature': ['dashboard'],
+    'decisions': ['dashboard'],
+    'ncasem': ['dashboard'],
+    'analysiswizard': ['dashboard'],
+    'reports': ['dashboard'],
+    'admin': ['dashboard'],
+    'audit': ['dashboard', 'admin'],
+    'maturity': ['dashboard'],
+    'frontend-maturity': ['dashboard'],
+    'settings': ['dashboard'],
+    'help': ['dashboard'],
+    'about': ['dashboard']
+  };
+
+  function updateBreadcrumbs(routeName, context) {
+    var container = document.getElementById('breadcrumb-container');
+    if (!container) return;
+    
+    var hierarchy = ROUTE_HIERARCHY[routeName] || [];
+    var items = ['dashboard'].concat(hierarchy.filter(function(r) { return r !== 'dashboard'; }));
+    if (routeName !== 'dashboard' && items.indexOf(routeName) === -1) {
+      items.push(routeName);
+    }
+    
+    var html = '<nav class="breadcrumb-nav" aria-label="Navegação estrutural"><ol style="display:contents;list-style:none;margin:0;padding:0;">';
+    
+    items.forEach(function(item, index) {
+      var def = ROUTE_TO_VIEW[item];
+      var title = def ? def.title : item;
+      var isLast = (index === items.length - 1 && !context);
+      
+      html += '<li class="breadcrumb-item' + (isLast ? ' active' : '') + '">';
+      if (!isLast) {
+        html += '<a href="#" data-route="' + escapeHtml(item) + '" onclick="window.SoilApp.route(\'' + item + '\'); return false;">';
+        html += escapeHtml(title);
+        html += '</a>';
+      } else {
+        html += '<span aria-current="page">' + escapeHtml(title) + '</span>';
+      }
+      html += '</li>';
+      
+      if (index < items.length - 1 || context) {
+        html += '<li class="breadcrumb-separator" aria-hidden="true">/</li>';
+      }
+    });
+    
+    if (context) {
+      html += '<li class="breadcrumb-item active"><span aria-current="page">' + escapeHtml(context) + '</span></li>';
+    }
+    
+    html += '</ol></nav>';
+    container.innerHTML = html;
+    
+    // Atualizar breadcrumb mobile
+    updateMobileBreadcrumb(routeName);
+  }
+
+  function updateMobileBreadcrumb(routeName) {
+    var btn = document.getElementById('breadcrumb-back-btn');
+    var label = document.getElementById('breadcrumb-back-label');
+    if (!btn || !label) return;
+    
+    var hierarchy = ROUTE_HIERARCHY[routeName] || [];
+    if (hierarchy.length === 0 || routeName === 'dashboard') {
+      btn.style.display = 'none';
+      return;
+    }
+    
+    var parentRoute = hierarchy[hierarchy.length - 1];
+    var parentTitle = ROUTE_TO_VIEW[parentRoute] ? ROUTE_TO_VIEW[parentRoute].title : 'Dashboard';
+    
+    btn.style.display = 'flex';
+    label.textContent = 'Voltar para ' + parentTitle;
+    btn.onclick = function() { route(parentRoute); };
+  }
+
+  // ========================================================
+  // TOOLTIPS — Inicialização (CSS já gerencia exibição)
+  // ========================================================
+  function initTooltips() {
+    // Os tooltips são gerenciados por CSS puro com [data-tooltip]
+    // Esta função existe para futuras melhorias (posicionamento dinâmico, etc)
+    document.querySelectorAll('[data-tooltip]').forEach(function(el) {
+      // Adicionar aria-label para acessibilidade
+      if (!el.getAttribute('aria-label') && el.getAttribute('data-tooltip')) {
+        el.setAttribute('aria-label', el.getAttribute('data-tooltip'));
+      }
+    });
+  }
+
+  window.SoilApp = { 
+    state: state, 
+    callServer: callServer, 
+    route: route, 
+    toast: toast, 
+    getToken: getToken,
+    updateBreadcrumbs: updateBreadcrumbs,
+    initTooltips: initTooltips,
+    openForm: openForm,
+    saveForm: saveForm,
+    renderValue: renderValue,
+    renderBlocos: renderBlocos,
+    renderLaudo: renderLaudo,
+    renderResultadosDecisao: renderResultadosDecisao,
+    renderAtualizacao: renderAtualizacao,
+    renderGaleria: renderGaleria,
+    loadGaleria: loadGaleria,
+    loadAtualizacao: loadAtualizacao,
+    renderRecomendacoesGeradas: renderRecomendacoesGeradas,
+    showModal: showModal
+  };
+  show('login-view');
+  restoreSession();
+})();
+</script>

@@ -1,0 +1,172 @@
+<!--
+  @file CurrencyViewKit.html
+  @description Ferramentas pequenas e comuns às telas da moeda social HR (carteira, impacto, mapa da água, assembleia).
+  @responsabilidades Monta DOM sem innerHTML (tudo que vem do servidor entra por textContent), formata HR em pt-BR, chama os
+    endpoints pelo SoilApp.callServer e desenha os gráficos de barras em SVG neon sobre fundo preto-azulado, sem nenhuma cor ciana.
+  @integrações AppClient (SoilApp.callServer, evento route-changed), CurrencyWalletView, CurrencyImpactView, WaterMapView, CurrencyGovernanceView.
+  @dados Nenhum: só apresentação.
+  @segurança Nunca usa innerHTML com dado do servidor. O hash de conteúdo das trocas é exibido e enviado como veio; o cliente não o calcula.
+  @extensão Gráfico novo: reutilize barChart e a paleta NEON (sem ciano: nada com verde e azul altos e vermelho baixo).
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<style>
+  .moeda-aviso { margin: var(--space-3, .75rem) 0; }
+  .moeda-linha { display: flex; flex-wrap: wrap; gap: var(--space-2, .5rem); align-items: center; }
+  .moeda-cartao { background: var(--surface, #fff); border: 1px solid var(--border, #d9e1d9); border-radius: var(--radius-lg, 12px); padding: var(--space-4, 1rem); margin-bottom: var(--space-3, .75rem); }
+  .moeda-cartao h3 { margin: 0 0 var(--space-2, .5rem); font-size: var(--text-base, 1rem); }
+  .moeda-cartao p { margin: 0 0 var(--space-2, .5rem); }
+  .moeda-campo { display: flex; flex-direction: column; gap: 4px; }
+  .moeda-campo label { font-size: var(--text-sm, .875rem); font-weight: 600; }
+  .moeda-campo input, .moeda-campo select, .moeda-campo textarea { font-size: 16px; min-height: 44px; }
+  .moeda-ajuda { font-size: var(--text-xs, .75rem); color: var(--muted, #5f6b61); }
+  .moeda-barra { height: 10px; background: var(--gray-200, #e5e7eb); border-radius: 9999px; overflow: hidden; }
+  .moeda-barra > span { display: block; height: 100%; background: var(--brand, #2f6b45); }
+  .moeda-barra.alerta > span { background: var(--warning, #b45309); }
+  .moeda-acoes { display: flex; flex-wrap: wrap; gap: var(--space-2, .5rem); margin-top: var(--space-2, .5rem); }
+  .moeda-acoes button { min-height: 44px; }
+  .moeda-neon { background: #05060f; border-radius: var(--radius-lg, 12px); padding: var(--space-3, .75rem); overflow-x: auto; }
+  .moeda-neon svg { display: block; max-width: 100%; height: auto; }
+  .moeda-neon-legenda { color: #e8e8f5; font-size: var(--text-sm, .875rem); margin: 0 0 var(--space-2, .5rem); }
+  .moeda-fluxo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, .5rem); }
+  .moeda-fluxo .passo { background: var(--brand-50, #eaf4ef); border: 1px solid var(--border, #d9e1d9); border-radius: var(--radius-md, 8px); padding: 4px 10px; font-size: var(--text-sm, .875rem); }
+  .moeda-tabela { width: 100%; border-collapse: collapse; }
+  .moeda-tabela th, .moeda-tabela td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, #d9e1d9); font-size: var(--text-sm, .875rem); vertical-align: top; }
+  .moeda-checks label, label.moeda-check { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; justify-content: flex-start; min-height: 32px; font-weight: 400; text-align: left; margin: 4px 0; }
+  .moeda-checks input[type=checkbox], label.moeda-check input[type=checkbox] { width: 22px !important; height: 22px !important; min-height: 0 !important; flex: 0 0 auto; margin: 2px 0 0; padding: 0; }
+  .moeda-checks span, label.moeda-check span { flex: 1 1 auto; }
+  fieldset.moeda-checks { border: 1px solid var(--border, #d9e1d9); border-radius: var(--radius-md, 8px); margin: var(--space-3, .75rem) 0; padding: var(--space-3, .75rem); }
+</style>
+<script>
+(function() {
+  // Paleta neon para os gráficos: magenta, lima, laranja, violeta, amarelo, rosa. Nenhuma cor ciana.
+  var NEON = ['#ff2bd6', '#b6ff3c', '#ff8a1f', '#9d4dff', '#ffe14d', '#ff4d6d'];
+  var FUNDO_NEON = '#05060f';
+  var TEXTO_NEON = '#e8e8f5';
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  function el(tag, props, filhos) {
+    var p = props || {};
+    var no = document.createElement(tag);
+    if (p.cls) no.className = p.cls;
+    if (p.text !== undefined && p.text !== null) no.textContent = String(p.text);
+    if (p.attrs) Object.keys(p.attrs).forEach(function(k) { if (p.attrs[k] !== undefined && p.attrs[k] !== null) no.setAttribute(k, String(p.attrs[k])); });
+    if (p.on) Object.keys(p.on).forEach(function(ev) { no.addEventListener(ev, p.on[ev]); });
+    (Array.isArray(filhos) ? filhos : (filhos ? [filhos] : [])).forEach(function(f) {
+      if (f === null || f === undefined || f === false) return;
+      no.appendChild(typeof f === 'string' ? document.createTextNode(f) : f);
+    });
+    return no;
+  }
+
+  function limpa(no) { while (no && no.firstChild) no.removeChild(no.firstChild); return no; }
+
+  /** 1234.5 -> "1.234,50" (HR e quantidades em pt-BR). */
+  function fmt(n, casas) {
+    var v = Number(n);
+    if (!isFinite(v)) return '–';
+    return v.toLocaleString('pt-BR', { minimumFractionDigits: casas === undefined ? 2 : casas, maximumFractionDigits: casas === undefined ? 2 : casas });
+  }
+
+  function data(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+  }
+
+  function app() { return window.SoilApp || null; }
+
+  /** Chama o endpoint e devolve só o dado ({ok,data} -> data). Erros viram mensagem no aviso, sem derrubar a tela. */
+  function call(nome, args, opcoes) {
+    var a = app();
+    if (!a || !a.callServer) return Promise.reject(new Error('Aplicativo ainda não carregou.'));
+    return a.callServer(nome, args || [], opcoes || { silent: true }).then(function(r) { return r && r.data; });
+  }
+
+  function toast(msg, tipo) { var a = app(); if (a && a.toast) a.toast(msg, tipo || 'info'); }
+
+  function onRoute(rota, fn) {
+    document.addEventListener('route-changed', function(ev) { if (ev && ev.detail === rota) fn(); });
+  }
+
+  function aviso(no, texto, tipo) {
+    limpa(no);
+    if (!texto) { no.className = 'moeda-aviso hidden'; return; }
+    no.className = 'moeda-aviso alert-banner alert-banner-' + (tipo || 'info');
+    no.textContent = texto;
+  }
+
+  function distintivo(texto, tipo) { return el('span', { cls: 'badge badge-' + (tipo || 'neutral'), text: texto }); }
+
+  var ROTULO_STATUS = {
+    proposta: ['Aguardando assinatura', 'warning'], confirmada: ['Confirmada', 'info'], aguardando_verificacao: ['Aguardando verificação', 'warning'],
+    lancada: ['Lançada', 'success'], recusada: ['Recusada', 'danger'], cancelada: ['Cancelada', 'neutral'], expirada: ['Vencida', 'neutral'],
+    contestada: ['Contestada', 'danger'], estornada: ['Estornada', 'neutral']
+  };
+  function distintivoStatus(status) { var r = ROTULO_STATUS[status] || [status, 'neutral']; return distintivo(r[0], r[1]); }
+
+  function opcoes(select, itens, vazio) {
+    limpa(select);
+    if (vazio !== undefined) select.appendChild(el('option', { text: vazio, attrs: { value: '' } }));
+    itens.forEach(function(i) { select.appendChild(el('option', { text: i.label, attrs: { value: i.value } })); });
+  }
+
+  function campo(rotulo, controle, ajuda) {
+    return el('div', { cls: 'moeda-campo' }, [el('label', { text: rotulo }), controle, ajuda ? el('span', { cls: 'moeda-ajuda', text: ajuda }) : null]);
+  }
+
+  /**
+   * Gráfico de barras em SVG neon (fundo #05060f, texto claro, barras da paleta NEON). itens: [{label, value}].
+   * Não depende de biblioteca; legível no celular em pé (largura mínima 320, rolagem horizontal se houver muitas barras).
+   */
+  function barChart(alvo, titulo, itens, unidade) {
+    limpa(alvo);
+    alvo.className = 'moeda-neon';
+    alvo.appendChild(el('p', { cls: 'moeda-neon-legenda', text: titulo }));
+    var lista = (itens || []).filter(function(i) { return isFinite(Number(i.value)); });
+    if (!lista.length) { alvo.appendChild(el('p', { cls: 'moeda-neon-legenda', text: 'Sem dados no período.' })); return; }
+    var maximo = Math.max.apply(null, lista.map(function(i) { return Math.abs(Number(i.value)); })) || 1;
+    var largura = Math.max(320, lista.length * 72 + 40);
+    var altura = 220;
+    var base = 170;
+    var svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + largura + ' ' + altura);
+    svg.setAttribute('width', String(largura));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', titulo);
+    var fundo = document.createElementNS(SVGNS, 'rect');
+    fundo.setAttribute('width', String(largura)); fundo.setAttribute('height', String(altura)); fundo.setAttribute('fill', FUNDO_NEON);
+    svg.appendChild(fundo);
+    lista.forEach(function(item, i) {
+      var v = Number(item.value);
+      var h = Math.max(2, Math.round(Math.abs(v) / maximo * 130));
+      var x = 24 + i * 72;
+      var cor = NEON[i % NEON.length];
+      var barra = document.createElementNS(SVGNS, 'rect');
+      barra.setAttribute('x', String(x)); barra.setAttribute('y', String(base - h)); barra.setAttribute('width', '44'); barra.setAttribute('height', String(h));
+      barra.setAttribute('rx', '4'); barra.setAttribute('fill', cor); barra.setAttribute('opacity', '0.95');
+      var dica = document.createElementNS(SVGNS, 'title');
+      dica.textContent = item.label + ': ' + fmt(v) + (unidade ? ' ' + unidade : '');
+      barra.appendChild(dica);
+      svg.appendChild(barra);
+      var valor = document.createElementNS(SVGNS, 'text');
+      valor.setAttribute('x', String(x + 22)); valor.setAttribute('y', String(base - h - 6)); valor.setAttribute('text-anchor', 'middle');
+      valor.setAttribute('fill', TEXTO_NEON); valor.setAttribute('font-size', '12');
+      valor.textContent = fmt(v);
+      svg.appendChild(valor);
+      var rotulo = document.createElementNS(SVGNS, 'text');
+      rotulo.setAttribute('x', String(x + 22)); rotulo.setAttribute('y', String(base + 18)); rotulo.setAttribute('text-anchor', 'middle');
+      rotulo.setAttribute('fill', TEXTO_NEON); rotulo.setAttribute('font-size', '11');
+      rotulo.textContent = String(item.label).length > 11 ? String(item.label).slice(0, 10) + '…' : String(item.label);
+      svg.appendChild(rotulo);
+    });
+    alvo.appendChild(svg);
+  }
+
+  window.MoedaKit = {
+    NEON: NEON, el: el, limpa: limpa, fmt: fmt, data: data, call: call, toast: toast, onRoute: onRoute, aviso: aviso,
+    distintivo: distintivo, distintivoStatus: distintivoStatus, opcoes: opcoes, campo: campo, barChart: barChart
+  };
+})();
+</script>

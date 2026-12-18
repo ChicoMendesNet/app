@@ -1,0 +1,789 @@
+<!--
+  @file CerradoAreasView.html
+  @description Minhas glebas do Cerrado em Pé: lista, formulário de cadastro, situação e cartões de carbono e recompensa.
+  @responsabilidades Lista glebas com situação em palavras, formulário mobile-first, coordenadas com geolocation, cartões de carbono com faixa e recompensa com botão aderir.
+  @integrations AppClient, apiCerrado* (NativeAreaService, CarbonService, RewardService, PermanenceService).
+  @data Glebas (native_areas), situação de permanência, estoque de carbono, programas e adesões.
+  @security Coordenadas exatas só com consentimento explícito. Mobile 360-412px, alvos 44px, inputs 16px, sem scroll horizontal em 375px. SEM CIANO.
+  @extension Foto de fitofisionomia, validação geoespacial visual.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="cerrado-areas-view" data-view class="panel hidden" data-entity="native_areas">
+
+  <!-- Section Header -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">park</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Minhas Glebas</h1>
+        <p class="section-header__subtitle">Vegetação nativa e áreas em restauração</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button type="button" class="btn btn-primary" id="cerrado-areas-nova" data-tooltip="Cadastrar nova gleba de vegetação nativa" aria-label="Adicionar gleba">
+        <i class="material-icons btn-icon-lg">add</i>
+        Adicionar Gleba
+      </button>
+    </div>
+  </div>
+
+  <!-- Action Toolbar -->
+  <div class="action-toolbar">
+    <div class="action-toolbar__actions">
+      <div class="form-group search-input-group">
+        <i class="material-icons search-icon">search</i>
+        <input
+          class="form-control search-input"
+          type="search"
+          id="cerrado-areas-search"
+          placeholder="Buscar por nome, fitofisionomia, tipo…"
+          autocomplete="off"
+        >
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-areas-programas" data-tooltip="Ver programas de PSA disponíveis" aria-label="Ver programas">
+        <i class="material-icons btn-icon-md">account_balance</i>
+        Programas
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-areas-atualizar" data-tooltip="Atualizar lista" aria-label="Atualizar">
+        <i class="material-icons btn-icon-md">refresh</i>
+        Atualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>Tipo</th>
+          <th>Fitofisionomia</th>
+          <th>Área (ha)</th>
+          <th>Status</th>
+          <th>Situação do ano</th>
+          <th>Carbono (tCO₂e)</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body id="cerrado-areas-tbody">
+        <!-- Rows injected by JS -->
+        <tr data-empty-row>
+          <td colspan="6">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon">
+                <i class="material-icons">park</i>
+              </div>
+              <p class="empty-state__title">Nenhuma gleba cadastrada</p>
+              <p class="empty-state__desc">
+                As glebas são áreas de vegetação nativa (conservação) ou em processo de restauração (SAFs, regeneração). 
+                Cadastre a primeira gleba para participar do programa Cerrado em Pé e receber recompensas por conservação.
+              </p>
+              <div class="empty-state__actions">
+                <button type="button" class="btn btn-primary" id="cerrado-areas-nova-empty">
+                  <i class="material-icons btn-icon-lg">add</i>
+                  Cadastrar Primeira Gleba
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm empty-state__secondary-action" data-route="help">
+                  <i class="material-icons" style="font-size:16px">help_outline</i>
+                  Ver Guia
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Modal: Nova Gleba -->
+  <div id="cerrado-gleba-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card--wide" style="max-width:700px;text-align:left">
+      <h2>Nova Gleba de Vegetação Nativa</h2>
+      <form id="cerrado-areas-form" autocomplete="off">
+        <div class="form-grid" style="max-width:100%">
+          <div class="form-group">
+            <label for="gleba-propriedade">Propriedade *</label>
+            <select id="gleba-propriedade" required style="font-size:16px"></select>
+          </div>
+          <div class="form-group">
+            <label for="gleba-nome">Nome da gleba *</label>
+            <input id="gleba-nome" type="text" required maxlength="200" style="font-size:16px">
+          </div>
+          <div class="form-group">
+            <label for="gleba-tipo">Tipo *</label>
+            <select id="gleba-tipo" required style="font-size:16px">
+              <option value="">Escolha...</option>
+              <option value="conservacao">Conservação (vegetação nativa existente)</option>
+              <option value="restauracao">Restauração (SAF ou regeneração)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="gleba-fitofisionomia">Fitofisionomia (tipo de vegetação) *</label>
+            <select id="gleba-fitofisionomia" required style="font-size:16px">
+              <option value="">Escolha...</option>
+              <option value="mata_ciliar">Mata Ciliar</option>
+              <option value="mata_de_galeria">Mata de Galeria</option>
+              <option value="mata_seca">Mata Seca</option>
+              <option value="cerradao">Cerradão</option>
+              <option value="cerrado_sentido_restrito">Cerrado sentido restrito</option>
+              <option value="parque_de_cerrado">Parque de Cerrado</option>
+              <option value="campo_de_murundu">Campo de Murundu (APP)</option>
+              <option value="palmeiral">Palmeiral</option>
+              <option value="vereda">Vereda</option>
+              <option value="campo_sujo">Campo Sujo</option>
+              <option value="campo_limpo">Campo Limpo</option>
+              <option value="campo_rupestre">Campo Rupestre</option>
+            </select>
+            <small class="form-hint">Nome popular do tipo de vegetação na sua área</small>
+          </div>
+          <div class="form-group">
+            <label for="gleba-legal-status">Situação legal</label>
+            <select id="gleba-legal-status" style="font-size:16px">
+              <option value="nao_informado">Não informado</option>
+              <option value="app">APP (Área de Preservação Permanente)</option>
+              <option value="reserva_legal">Reserva Legal</option>
+              <option value="excedente">Excedente (além da RL)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="gleba-area">Área (hectares) *</label>
+            <input id="gleba-area" type="text" required inputmode="decimal" style="font-size:16px">
+            <small class="form-hint">Use vírgula para decimais. Ex: 12,50</small>
+          </div>
+          <div class="form-group">
+            <label for="gleba-latitude">Latitude *</label>
+            <input id="gleba-latitude" type="text" required inputmode="decimal" style="font-size:16px">
+            <small class="form-hint">Ex: -15.620</small>
+          </div>
+          <div class="form-group">
+            <label for="gleba-longitude">Longitude *</label>
+            <input id="gleba-longitude" type="text" required inputmode="decimal" style="font-size:16px">
+            <small class="form-hint">Ex: -47.660</small>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <button type="button" class="btn btn-secondary btn-sm btn-icon-sm" id="gleba-usar-localizacao">
+              <i class="material-icons btn-icon-lg">my_location</i>
+              Usar minha localização
+            </button>
+          </div>
+          <div class="form-group" id="gleba-conservacao-fields" style="display:none;grid-column:1/-1">
+            <h3 class="mt-4 mb-2">Dados da conservação</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="gleba-sem-intervencao">Sem intervenção desde (data)</label>
+                <input id="gleba-sem-intervencao" type="date" style="font-size:16px">
+                <small class="form-hint">Pelo menos 5 anos antes da linha de base</small>
+              </div>
+              <div class="form-group">
+                <label for="gleba-baseline-date">Data da linha de base *</label>
+                <input id="gleba-baseline-date" type="date" style="font-size:16px">
+              </div>
+              <div class="form-group">
+                <label for="gleba-baseline-cover">Cobertura na linha de base (%)</label>
+                <input id="gleba-baseline-cover" type="text" inputmode="decimal" style="font-size:16px">
+                <small class="form-hint">0 a 100</small>
+              </div>
+            </div>
+          </div>
+          <div class="form-group" id="gleba-restauracao-fields" style="display:none;grid-column:1/-1">
+            <h3 class="mt-4 mb-2">Dados da restauração</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="gleba-plot">Talhão/Parcela</label>
+                <select id="gleba-plot" style="font-size:16px"></select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="moeda-acoes">
+          <button type="submit" class="btn btn-primary" style="min-height:44px">Cadastrar gleba</button>
+          <button type="button" class="btn btn-secondary" id="gleba-cancelar">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Ver Programas -->
+  <div id="cerrado-programas-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card--wide" style="max-width:800px;text-align:left">
+      <h2>Programas de PSA Abertos</h2>
+      <p style="color:var(--muted)" class="mb-6">
+        Programas disponíveis para adesão. Selecione "Aderir" ao lado da gleba elegível.
+      </p>
+      <div id="cerrado-programas-lista"></div>
+      <div class="moeda-acoes">
+        <button type="button" class="btn btn-secondary" id="programas-fechar">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Aderir ao Programa -->
+  <div id="cerrado-adesao-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card--wide" style="max-width:600px;text-align:left">
+      <h2 id="adesao-titulo">Aderir ao Programa</h2>
+      <div id="adesao-termos" class="termos-scroll p-4 my-4"></div>
+      
+      <form id="cerrado-adesao-form" autocomplete="off">
+        <input type="hidden" class="hidden" id="adesao-program-id">
+        <input type="hidden" class="hidden" id="adesao-area-id">
+        <input type="hidden" class="hidden" id="adesao-content-hash">
+        
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="adesao-car">CAR (recibo) *</label>
+            <input id="adesao-car" type="text" required style="font-size:16px">
+            <small class="form-hint">Número do recibo do CAR</small>
+          </div>
+          <div class="form-group">
+            <label for="adesao-tenure-type">Tipo de posse *</label>
+            <select id="adesao-tenure-type" required style="font-size:16px">
+              <option value="">Escolha...</option>
+              <option value="propriedade">Propriedade (título)</option>
+              <option value="cdu">CDU (Concessão de Direito Real de Uso)</option>
+              <option value="posse">Posse (sem título)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="adesao-tenure-ref">Referência do documento</label>
+            <input id="adesao-tenure-ref" type="text" style="font-size:16px">
+            <small class="form-hint">Matrícula, nº do contrato, etc</small>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label for="adesao-compromissos">Outros compromissos ambientais</label>
+            <textarea id="adesao-compromissos" rows="2" style="font-size:16px"></textarea>
+            <small class="form-hint">Ex: PRAD, TAC, outros programas</small>
+          </div>
+          <div class="form-group" style="grid-column:1/-1">
+            <label style="display:flex;align-items:center;gap:0.5rem">
+              <input type="checkbox" id="adesao-compartilha-geo" style="width:auto;height:22px">
+              <span>Autorizo compartilhar a geometria da gleba com o poder público financiador</span>
+            </label>
+          </div>
+          
+          <div id="adesao-checklist" class="mt-4" style="grid-column:1/-1"></div>
+        </div>
+        
+        <div class="moeda-acoes">
+          <button type="submit" class="btn btn-primary" style="min-height:44px">Confirmar adesão</button>
+          <button type="button" class="btn btn-secondary" id="adesao-cancelar">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</section>
+
+<script>
+(function() {
+  var $ = function(id) { return document.getElementById(id); };
+  var estado = { glebas: [], glebasFiltradas: [], propriedades: [], plots: [], programas: [] };
+  var iniciada = false;
+
+  function inicializar() {
+    if (iniciada) return;
+    iniciada = true;
+    
+    // Botões principais
+    $('cerrado-areas-atualizar').addEventListener('click', carregar);
+    $('cerrado-areas-nova').addEventListener('click', abrirModalGleba);
+    $('cerrado-areas-nova-empty') && $('cerrado-areas-nova-empty').addEventListener('click', abrirModalGleba);
+    $('cerrado-areas-programas').addEventListener('click', abrirModalProgramas);
+    
+    // Formulário de gleba
+    $('gleba-cancelar').addEventListener('click', fecharModalGleba);
+    $('gleba-tipo').addEventListener('change', function() {
+      var tipo = this.value;
+      $('gleba-conservacao-fields').style.display = tipo === 'conservacao' ? 'block' : 'none';
+      $('gleba-restauracao-fields').style.display = tipo === 'restauracao' ? 'block' : 'none';
+    });
+    $('gleba-usar-localizacao').addEventListener('click', usarLocalizacao);
+    $('cerrado-areas-form').addEventListener('submit', salvarGleba);
+    
+    // Programas
+    $('programas-fechar').addEventListener('click', fecharModalProgramas);
+    
+    // Adesão
+    $('adesao-cancelar').addEventListener('click', fecharModalAdesao);
+    $('cerrado-adesao-form').addEventListener('submit', salvarAdesao);
+    
+    // Busca
+    $('cerrado-areas-search').addEventListener('input', filtrarGlebas);
+  }
+
+  function carregar() {
+    callServer('apiList', ['native_areas', {}, { pageSize: 200 }], { quiet: true })
+      .then(function(r) {
+        estado.glebas = linhas(r);
+        estado.glebasFiltradas = estado.glebas.slice();
+        carregarProgramas();
+        desenharTabela();
+      })
+      .catch(function(e) { 
+        toast((e && e.message) || 'Erro ao carregar glebas.', 'error'); 
+      });
+  }
+
+  function carregarProgramas() {
+    callServer('apiCerradoProgramas', [{}], { quiet: true, silent: true })
+      .then(function(r) { 
+        estado.programas = ((r.data && r.data.programas) || []).filter(function(p) { 
+          return p.status === 'aberto'; 
+        }); 
+      })
+      .catch(function() {});
+  }
+
+  function filtrarGlebas() {
+    var termo = $('cerrado-areas-search').value.toLowerCase();
+    if (!termo) {
+      estado.glebasFiltradas = estado.glebas.slice();
+    } else {
+      estado.glebasFiltradas = estado.glebas.filter(function(g) {
+        return (g.name || '').toLowerCase().indexOf(termo) !== -1 ||
+               (g.phytophysiognomy || '').toLowerCase().indexOf(termo) !== -1 ||
+               (g.area_type || '').toLowerCase().indexOf(termo) !== -1;
+      });
+    }
+    desenharTabela();
+  }
+
+  function desenharTabela() {
+    var tbody = $('cerrado-areas-tbody');
+    var emptyRow = tbody.querySelector('[data-empty-row]');
+    
+    // Limpar linhas existentes (exceto empty row)
+    Array.from(tbody.children).forEach(function(row) {
+      if (!row.hasAttribute('data-empty-row')) row.remove();
+    });
+    
+    if (estado.glebasFiltradas.length === 0) {
+      emptyRow.style.display = '';
+      return;
+    }
+    
+    emptyRow.style.display = 'none';
+    
+    estado.glebasFiltradas.forEach(function(g) {
+      var tr = document.createElement('tr');
+      
+      // Nome
+      var tdNome = document.createElement('td');
+      tdNome.textContent = g.name;
+      tr.appendChild(tdNome);
+      
+      // Tipo
+      var tdTipo = document.createElement('td');
+      tdTipo.textContent = g.area_type === 'conservacao' ? 'Conservação' : 'Restauração';
+      tr.appendChild(tdTipo);
+      
+      // Fitofisionomia
+      var tdFito = document.createElement('td');
+      tdFito.textContent = (g.phytophysiognomy || '').replace(/_/g, ' ');
+      tr.appendChild(tdFito);
+      
+      // Área
+      var tdArea = document.createElement('td');
+      tdArea.textContent = (g.area_ha || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      tr.appendChild(tdArea);
+      
+      // Status
+      var tdStatus = document.createElement('td');
+      if (g.geo_status === 'quarentena') {
+        var badge = document.createElement('span');
+        badge.className = 'badge badge-warning';
+        badge.textContent = 'Quarentena';
+        tdStatus.appendChild(badge);
+      } else {
+        var badge2 = document.createElement('span');
+        badge2.className = 'badge badge-success';
+        badge2.textContent = 'Ativa';
+        tdStatus.appendChild(badge2);
+      }
+      tr.appendChild(tdStatus);
+      
+      // Situação de permanência do ano e faixa de carbono: vêm do servidor, uma gleba por vez
+      var tdSit = document.createElement('td');
+      tdSit.textContent = '…';
+      tr.appendChild(tdSit);
+      var tdCarbono = document.createElement('td');
+      tdCarbono.textContent = '…';
+      tr.appendChild(tdCarbono);
+      preencherSituacaoECarbono(g, tdSit, tdCarbono);
+
+      // Ações
+      var tdAcoes = document.createElement('td');
+      var btnDetalhes = document.createElement('button');
+      btnDetalhes.type = 'button';
+      btnDetalhes.className = 'btn btn-ghost btn-sm';
+      btnDetalhes.innerHTML = '<i class="material-icons" style="font-size:16px">visibility</i>';
+      btnDetalhes.title = 'Ver detalhes';
+      btnDetalhes.addEventListener('click', function() {
+        verDetalhesGleba(g);
+      });
+      tdAcoes.appendChild(btnDetalhes);
+      tr.appendChild(tdAcoes);
+      
+      tbody.appendChild(tr);
+    });
+  }
+
+  var ROTULO_SITUACAO = { em_pe: 'Em pé', perda_parcial: 'Perda parcial', perda_total: 'Perda total', sem_verificacao: 'Aguardando visita' };
+
+  function duasCasas(n) { return Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  function preencherSituacaoECarbono(g, tdSit, tdCarbono) {
+    var ano = new Date().getFullYear();
+    callServer('apiCerradoSituacao', [{ areaId: g.id, periodo: { ano: ano } }], { quiet: true, silent: true })
+      .then(function(r) { tdSit.textContent = ROTULO_SITUACAO[r.data.situacao] || r.data.situacao; })
+      .catch(function() { tdSit.textContent = '—'; });
+    callServer('apiCerradoEstoque', [g.id, {}], { quiet: true, silent: true })
+      .then(function(r) {
+        var e = r.data;
+        tdCarbono.textContent = e.estimativa === null ? 'sem estimativa' : duasCasas(e.faixa.min) + ' a ' + duasCasas(e.faixa.max);
+        if (e.estimativa === null && e.motivo) tdCarbono.title = e.motivo;
+      })
+      .catch(function(e) { tdCarbono.textContent = '—'; tdCarbono.title = (e && e.message) || ''; });
+  }
+
+  function verDetalhesGleba(gleba) {
+    // TODO: abrir modal de detalhes ou redirecionar para tela específica
+    toast('Detalhes da gleba: ' + gleba.name, 'info');
+  }
+
+  function abrirModalGleba() {
+    carregarFormulario();
+    $('cerrado-gleba-modal').classList.remove('hidden');
+    $('cerrado-gleba-modal').style.display = 'flex';
+  }
+
+  function fecharModalGleba() {
+    $('cerrado-gleba-modal').classList.add('hidden');
+    $('cerrado-gleba-modal').style.display = 'none';
+    $('cerrado-areas-form').reset();
+  }
+
+  function carregarFormulario() {
+    // Carregar propriedades
+    callServer('apiList', ['properties', {}, { pageSize: 200 }], { quiet: true, silent: true })
+      .then(function(r) {
+        estado.propriedades = linhas(r);
+        var sel = $('gleba-propriedade');
+        sel.innerHTML = '<option value="">Escolha uma propriedade...</option>';
+        estado.propriedades.forEach(function(p) {
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name + ' (' + p.area_ha + ' ha)';
+          sel.appendChild(opt);
+        });
+      });
+    
+    // Carregar talhões
+    callServer('apiList', ['plots', {}, { pageSize: 200 }], { quiet: true, silent: true })
+      .then(function(r) {
+        estado.plots = linhas(r);
+        var sel = $('gleba-plot');
+        sel.innerHTML = '<option value="">Nenhum</option>';
+        estado.plots.forEach(function(p) {
+          var opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name;
+          sel.appendChild(opt);
+        });
+      });
+  }
+
+  function usarLocalizacao() {
+    if (!navigator.geolocation) {
+      toast('Seu navegador não suporta geolocalização.', 'warning');
+      return;
+    }
+    toast('Obtendo localização...', 'info');
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        $('gleba-latitude').value = pos.coords.latitude.toFixed(6);
+        $('gleba-longitude').value = pos.coords.longitude.toFixed(6);
+        toast('Localização obtida!', 'success');
+      },
+      function(err) {
+        toast('Não foi possível obter a localização: ' + err.message, 'warning');
+      }
+    );
+  }
+
+  function salvarGleba(e) {
+    e.preventDefault();
+    
+    var dados = {
+      property_id: $('gleba-propriedade').value,
+      name: $('gleba-nome').value,
+      area_type: $('gleba-tipo').value,
+      phytophysiognomy: $('gleba-fitofisionomia').value,
+      legal_status: $('gleba-legal-status').value,
+      area_ha: parseFloat($('gleba-area').value.replace(',', '.')),
+      latitude: parseFloat($('gleba-latitude').value.replace(',', '.')),
+      longitude: parseFloat($('gleba-longitude').value.replace(',', '.')),
+      status: 'ativa',
+      uc_ref: 'nenhuma'
+    };
+    
+    if (dados.area_type === 'conservacao') {
+      dados.sem_intervencao_desde = $('gleba-sem-intervencao').value || null;
+      dados.baseline_date = $('gleba-baseline-date').value;
+      dados.baseline_cover_pct = parseFloat($('gleba-baseline-cover').value || '0');
+    } else {
+      dados.plot_id = $('gleba-plot').value || null;
+    }
+    
+    callServer('apiCreate', ['native_areas', dados])
+      .then(function(r) {
+        if (r.ok) {
+          toast('Gleba cadastrada com sucesso!', 'success');
+          fecharModalGleba();
+          carregar();
+        }
+      })
+      .catch(function(e) { 
+        toast((e && e.message) || 'Erro ao salvar gleba.', 'error'); 
+      });
+  }
+
+  function abrirModalProgramas() {
+    carregarProgramasDetalhados();
+    $('cerrado-programas-modal').classList.remove('hidden');
+    $('cerrado-programas-modal').style.display = 'flex';
+  }
+
+  function fecharModalProgramas() {
+    $('cerrado-programas-modal').classList.add('hidden');
+    $('cerrado-programas-modal').style.display = 'none';
+  }
+
+  function carregarProgramasDetalhados() {
+    callServer('apiCerradoProgramas', [{ status: 'aberto' }], { quiet: true, silent: true })
+      .then(function(r) {
+        var programas = (r.data && r.data.programas) || [];
+        var lista = $('cerrado-programas-lista');
+        lista.textContent = '';
+        
+        if (!programas.length) {
+          var empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.innerHTML = '<div class="empty-state__icon"><i class="material-icons">account_balance</i></div>' +
+                           '<p class="empty-state__title">Nenhum programa aberto</p>' +
+                           '<p class="empty-state__desc">Não há programas de PSA disponíveis para adesão no momento.</p>';
+          lista.appendChild(empty);
+          return;
+        }
+        
+        programas.forEach(function(prog) {
+          var card = document.createElement('div');
+          card.className = 'card mb-4';
+          
+          var titulo = document.createElement('h3');
+          titulo.textContent = prog.name;
+          card.appendChild(titulo);
+          
+          var desc = document.createElement('p');
+          desc.textContent = prog.description || '';
+          desc.style.color = 'var(--muted)';
+          card.appendChild(desc);
+          
+          var info = document.createElement('p');
+          info.style.fontSize = '0.9rem';
+          info.style.color = 'var(--muted)';
+          info.textContent = 'Subprograma: ' + (prog.subprograma || '').replace(/_/g, ' ') + 
+            ' | Financiamento: ' + (prog.public_funding ? 'Público' : 'Privado');
+          card.appendChild(info);
+          
+          // Glebas elegíveis
+          var glebas = estado.glebas.filter(function(g) { 
+            return g.status === 'ativa' && g.geo_status !== 'quarentena'; 
+          });
+          
+          if (glebas.length) {
+            var header = document.createElement('h4');
+            header.className = 'mt-4';
+            header.textContent = 'Suas glebas elegíveis:';
+            card.appendChild(header);
+            
+            var table = document.createElement('table');
+            table.className = 'data-table-enhanced';
+            table.style.marginTop = '0.5rem';
+            
+            glebas.forEach(function(g) {
+              var tr = document.createElement('tr');
+              
+              var tdNome = document.createElement('td');
+              tdNome.textContent = g.name + ' (' + g.area_ha + ' ha)';
+              tr.appendChild(tdNome);
+              
+              var tdAcao = document.createElement('td');
+              tdAcao.style.textAlign = 'right';
+              var btnAderir = document.createElement('button');
+              btnAderir.type = 'button';
+              btnAderir.className = 'btn btn-primary btn-sm';
+              btnAderir.textContent = 'Aderir';
+              btnAderir.style.minHeight = '44px';
+              btnAderir.addEventListener('click', function() {
+                abrirModalAdesao(prog, g);
+              });
+              tdAcao.appendChild(btnAderir);
+              tr.appendChild(tdAcao);
+              
+              table.appendChild(tr);
+            });
+            
+            card.appendChild(table);
+          } else {
+            var semGlebas = document.createElement('p');
+            semGlebas.className = 'mt-4';
+            semGlebas.style.color = 'var(--muted)';
+            semGlebas.style.fontStyle = 'italic';
+            semGlebas.textContent = 'Você não tem glebas elegíveis para este programa no momento.';
+            card.appendChild(semGlebas);
+          }
+          
+          lista.appendChild(card);
+        });
+      })
+      .catch(function(e) { 
+        toast('Erro ao carregar programas: ' + (e.message || ''), 'error'); 
+      });
+  }
+
+  function abrirModalAdesao(prog, gleba) {
+    var termsText = prog.terms_text;
+    $('adesao-titulo').textContent = 'Aderir ao ' + prog.name + ' — ' + gleba.name;
+    $('adesao-program-id').value = prog.id;
+    $('adesao-area-id').value = gleba.id;
+    
+    // Exibir termos
+    var termos = $('adesao-termos');
+    termos.textContent = '';
+    var p = document.createElement('p');
+    p.style.cssText = 'white-space:pre-wrap;line-height:1.6';
+    p.textContent = termsText || 'Termos não disponíveis';
+    termos.appendChild(p);
+    
+    // Checklist de cláusulas
+    var checklist = $('adesao-checklist');
+    checklist.innerHTML = '<h4 class="mb-2">Declaro que li e concordo com:</h4>';
+    
+    try {
+      // terms_checklist: { clausula: true|false } já lido pelo servidor; só as cláusulas que o programa exige aparecem
+      var clausulas = prog.terms_checklist || {};
+      Object.keys(clausulas).filter(function(k) { return clausulas[k] === true; }).forEach(function(chave) {
+        var label = document.createElement('label');
+        label.style.cssText = 'display:flex;align-items:center;gap:0.5rem;margin-top:0.5rem';
+        
+        var checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.required = true;
+        checkbox.className = 'adesao-clausula';
+        checkbox.dataset.clausula = chave;
+        checkbox.style.cssText = 'width:auto;height:22px';
+        label.appendChild(checkbox);
+        
+        var texto = document.createElement('span');
+        texto.textContent = chave.replace(/_/g, ' ');
+        label.appendChild(texto);
+        
+        checklist.appendChild(label);
+      });
+    } catch (e) {
+      var avisoChecklist = document.createElement('p');
+      avisoChecklist.style.color = 'var(--warning)';
+      avisoChecklist.textContent = 'Checklist de cláusulas não disponível';
+      checklist.appendChild(avisoChecklist);
+    }
+    
+    // A adesão assina o hash dos termos que o servidor calculou; mudou o texto, o hash muda e a adesão antiga perde o valor.
+    $('adesao-content-hash').value = prog.content_hash || '';
+    if (gleba.car_ref) $('adesao-car').value = gleba.car_ref;
+
+    $('cerrado-adesao-modal').classList.remove('hidden');
+    $('cerrado-adesao-modal').style.display = 'flex';
+  }
+
+  function fecharModalAdesao() {
+    $('cerrado-adesao-modal').classList.add('hidden');
+    $('cerrado-adesao-modal').style.display = 'none';
+    $('cerrado-adesao-form').reset();
+  }
+
+  function salvarAdesao(e) {
+    e.preventDefault();
+    
+    // Validar checklist
+    var clausulas = document.querySelectorAll('.adesao-clausula');
+    var clausulasObj = {};
+    var todasMarcadas = true;
+    clausulas.forEach(function(cb) {
+      clausulasObj[cb.dataset.clausula] = cb.checked;
+      if (!cb.checked) todasMarcadas = false;
+    });
+    
+    if (!todasMarcadas) {
+      toast('É necessário concordar com todas as cláusulas', 'warning');
+      return;
+    }
+    
+    var dados = {
+      car_ref: $('adesao-car').value,
+      tenure_type: $('adesao-tenure-type').value,
+      tenure_ref: $('adesao-tenure-ref').value || null,
+      outros_compromissos: $('adesao-compromissos').value || null,
+      compartilha_geometria: $('adesao-compartilha-geo').checked,
+      terms_accepted: clausulasObj
+    };
+    
+    var programId = $('adesao-program-id').value;
+    var areaId = $('adesao-area-id').value;
+    var contentHash = $('adesao-content-hash').value;
+    
+    callServer('apiCerradoAderir', [programId, areaId, contentHash, dados])
+      .then(function(r) {
+        if (r.ok) {
+          toast('Adesão registrada com sucesso!', 'success');
+          fecharModalAdesao();
+          carregar();
+        }
+      })
+      .catch(function(e) { 
+        toast((e && e.message) || 'Erro ao registrar adesão.', 'error'); 
+      });
+  }
+
+  // Utilitários
+  function linhas(r) {
+    var d = r && r.data;
+    return Array.isArray(d) ? d : ((d && d.rows) || []);
+  }
+
+  function callServer(name, args, opts) {
+    return window.SoilApp ? window.SoilApp.callServer(name, args, opts) : Promise.reject(new Error('App não inicializado'));
+  }
+
+  function toast(msg, tipo) {
+    if (window.SoilApp && window.SoilApp.toast) {
+      window.SoilApp.toast(msg, tipo);
+    } else {
+      console.log('[Toast ' + tipo + '] ' + msg);
+    }
+  }
+
+  // Inicializar quando a rota mudar
+  document.addEventListener('route-changed', function(e) {
+    if (e && e.detail === 'cerrado-glebas') {
+      inicializar();
+      carregar();
+    }
+  });
+})();
+</script>

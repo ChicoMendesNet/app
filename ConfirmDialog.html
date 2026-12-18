@@ -1,0 +1,76 @@
+<!--
+  @file ConfirmDialog.html
+  @description Confirmação visual para remoções e operações de impacto.
+  @responsabilidades Exige confirmação explícita apenas no cliente; o servidor continua a autorizar.
+  @integrações Modal, AppClient, QueryService.
+  @dados Entity/id/action.
+  @segurança Não confirma autorização; apenas intenção do usuário.
+  @extensão Adicionar motivo obrigatório para eventos de fogo e alterações críticas.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<style>
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 9997;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-card {
+    background: #fff;
+    max-width: 440px;
+    width: 90%;
+    border-radius: 16px;
+    padding: 2rem;
+    text-align: center;
+    box-shadow: var(--shadow-xl, 0 20px 60px rgba(0, 0, 0, 0.25));
+  }
+
+  .modal-icon-danger {
+    width: 64px;
+    height: 64px;
+    background: var(--danger-50, #fef2f2);
+    color: var(--danger, #dc2626);
+    margin: 0 auto 1rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 2rem;
+  }
+
+  .modal-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+
+  .modal-body {
+    color: var(--muted);
+    font-size: 0.95rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+  }
+</style>
+
+<div id="confirm-dialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-card">
+    <div class="modal-icon-danger"><i class="material-icons" aria-hidden="true">warning_amber</i></div>
+    <h2 id="confirm-title" class="modal-title">Confirmar operação</h2>
+    <p class="modal-body" data-confirm-message>Esta ação não pode ser desfeita.</p>
+    <div class="modal-actions">
+      <button id="confirm-no" class="btn btn-secondary">Cancelar</button>
+      <button id="confirm-yes" class="btn btn-danger">Confirmar exclusão</button>
+    </div>
+  </div>
+</div>

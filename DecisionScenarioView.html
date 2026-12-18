@@ -1,0 +1,22 @@
+<!--
+  @file DecisionScenarioView.html
+  @description Vista de cenários de manejo.
+  @responsabilidades Compara alternativas SAF, convencional, roça sem fogo e recuperação.
+  @integrações ScenarioService, DecisionAlternativeRepository.
+  @dados DecisionAlternatives.
+  @segurança Mantém pesos visíveis e revisão humana.
+  @extensão Adicionar mapa e custo.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="decisionscenario-list-view" data-view="decisionscenario-list-view" class="panel hidden">
+  <h1>Vista de cenários de manejo</h1>
+  <p class="muted">Compara alternativas SAF, convencional, roça sem fogo e recuperação.</p>
+  <div class="card form-grid" data-calc="apiAhpRanking">
+    <div class="form-group"><label class="form-label required" for="scenario-scenario">Cenário</label><select id="scenario-scenario" class="form-control" name="scenario_id" data-ref="decision_scenarios" required></select></div>
+    <div class="form-group" style="align-self:end"><button type="button" class="btn btn-primary" data-action="calculate">Calcular ranking</button></div>
+  </div>
+  <div data-result class="card muted">Escolha o cenário e calcule: o servidor devolve pesos, notas e a razão de consistência.</div>
+</section>

@@ -1,0 +1,226 @@
+<!--
+  @file CurrencyGovernanceView.html
+  @description Assembleia e decisões da moeda social HR: carta de princípios, decisões, registro da assembleia, contestações e relatório.
+  @responsabilidades Qualquer membro lê a carta e as decisões do grupo. O Conselho da Moeda propõe decisão, outro membro do Conselho registra
+    o resultado da assembleia presencial (ata, quórum e votos) e a decisão aprovada é aplicada. O app registra a assembleia; não faz votação online.
+  @integrações CurrencyViewKit (MoedaKit), AppClient (rota moeda-assembleia), apiMoeda* (CurrencyGovernanceService).
+  @dados Decisões, contas do grupo (só para o Conselho), trocas contestadas, relatório sem dados pessoais.
+  @segurança Só textContent. Todas as regras (quatro olhos, quórum, parte da troca) são conferidas no servidor; a tela só as explica.
+  @extensão Anexar a ata como arquivo; lista de presença.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="moeda-assembleia-view" data-view class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon"><i class="material-icons">account_balance</i></div>
+      <div>
+        <h1 class="section-header__title">Assembleia e decisões</h1>
+        <p class="section-header__subtitle">Nenhuma regra da moeda muda sem decisão da assembleia registrada em ata. A mudança não vale para trás.</p>
+      </div>
+    </div>
+    <div class="section-header__actions"><button type="button" class="btn btn-secondary btn-sm" id="gov-atualizar">Atualizar</button></div>
+  </div>
+
+  <div id="gov-aviso" class="moeda-aviso hidden" role="status"></div>
+
+  <h2>Carta de princípios</h2>
+  <div id="gov-carta" class="moeda-cartao"></div>
+
+  <h2>Decisões</h2>
+  <div id="gov-decisoes"></div>
+
+  <div id="gov-conselho" class="hidden">
+    <h2>Propor decisão (Conselho da Moeda)</h2>
+    <form id="gov-form" class="moeda-cartao" autocomplete="off">
+      <div class="form-grid">
+        <div class="moeda-campo"><label for="gov-tipo">O que a assembleia vai decidir</label><select id="gov-tipo"></select></div>
+        <div class="moeda-campo hidden" data-para="fator"><label for="gov-item">Item do catálogo</label><select id="gov-item"></select></div>
+        <div class="moeda-campo hidden" data-para="fator"><label for="gov-fator">Novo fator (HR por unidade)</label><input id="gov-fator" type="text" inputmode="decimal"></div>
+        <div class="moeda-campo hidden" data-para="bonus"><label for="gov-bonus">Bônus</label><select id="gov-bonus"></select></div>
+        <div class="moeda-campo hidden" data-para="bonus"><label for="gov-bonus-pct">Novo percentual</label><input id="gov-bonus-pct" type="text" inputmode="numeric"></div>
+        <div class="moeda-campo hidden" data-para="parametro"><label for="gov-chave">Parâmetro</label><select id="gov-chave"></select></div>
+        <div class="moeda-campo hidden" data-para="parametro"><label for="gov-valor">Novo valor</label><input id="gov-valor" type="text" inputmode="decimal"></div>
+        <div class="moeda-campo hidden" data-para="limite_conta suspensao reativacao encerramento"><label for="gov-conta">Conta</label><select id="gov-conta"></select></div>
+        <div class="moeda-campo hidden" data-para="limite_conta"><label for="gov-limite">Novo limite de débito (HR; vazio = padrão)</label><input id="gov-limite" type="text" inputmode="decimal"></div>
+        <div class="moeda-campo hidden" data-para="estorno manter_lancamento"><label for="gov-troca">Troca contestada</label><select id="gov-troca"></select></div>
+        <div class="moeda-campo hidden" data-para="carta_principios"><label for="gov-carta-texto">Texto da carta (um parágrafo por linha)</label><textarea id="gov-carta-texto" rows="6"></textarea></div>
+      </div>
+      <div id="gov-resposta" class="moeda-aviso hidden" role="status"></div>
+      <div class="moeda-acoes"><button type="submit" class="btn btn-primary">Propor à assembleia</button></div>
+    </form>
+
+    <h2>Relatório e conferências</h2>
+    <div class="moeda-cartao">
+      <div class="moeda-acoes">
+        <button type="button" class="btn btn-secondary" id="gov-relatorio">Gerar relatório da assembleia</button>
+        <button type="button" class="btn btn-secondary" id="gov-cadeia">Conferir o livro-razão</button>
+        <button type="button" class="btn btn-secondary" id="gov-invariante">Conferir a soma dos saldos</button>
+      </div>
+      <pre id="gov-saida" class="moeda-ajuda" style="white-space:pre-wrap"></pre>
+    </div>
+  </div>
+</section>
+
+<script>
+(function() {
+  var K = window.MoedaKit;
+  var $ = function(id) { return document.getElementById(id); };
+  var TIPOS = [
+    ['fator', 'Mudar o fator (HR por unidade) de um item'], ['bonus', 'Mudar o percentual de um bônus'], ['parametro', 'Mudar um parâmetro (limite, prazo, quórum…)'],
+    ['limite_conta', 'Mudar o limite de débito de uma conta'], ['suspensao', 'Suspender uma conta'], ['reativacao', 'Reativar uma conta'],
+    ['encerramento', 'Encerrar uma conta (saldo vai para o Fundo Comum)'],
+    ['estorno', 'Estornar uma troca contestada'], ['manter_lancamento', 'Manter uma troca contestada'], ['carta_principios', 'Aprovar uma nova carta de princípios']
+  ];
+  var NOMES_TIPO = {};
+  TIPOS.forEach(function(t) { NOMES_TIPO[t[0]] = t[1]; });
+  var STATUS = { proposta: ['Aguardando assembleia', 'warning'], aprovada: ['Aprovada', 'info'], rejeitada: ['Rejeitada', 'danger'], aplicada: ['Aplicada', 'success'] };
+  var PARAMETROS = ['LIMITE_DEBITO_PADRAO_HR', 'LIMITE_FUNDO_COMUM_HR', 'TETO_BONUS_PCT', 'PRAZO_PROPOSTA_DIAS', 'PRAZO_CONTESTACAO_DIAS',
+    'INTERVALO_ROTACAO_DIAS', 'QUORUM_PCT', 'DIAS_CONTA_PARADA', 'ALERTA_LIMITE_PCT'];
+  var estado = { conta: null, souConselho: false, souAdmin: false, contas: [], catalogo: [], bonus: [], contestadas: [] };
+
+  function resumoDaProposta(d) {
+    var p = d.proposal || {};
+    if (d.decision_type === 'fator') return p.item_code + (p.mudancas && p.mudancas.hr_per_unit !== undefined ? ' → ' + K.fmt(p.mudancas.hr_per_unit) + ' HR/unidade' : '');
+    if (d.decision_type === 'bonus') return p.code + (p.mudancas && p.mudancas.bonus_pct !== undefined ? ' → ' + p.mudancas.bonus_pct + '%' : '');
+    if (d.decision_type === 'parametro') return p.chave + ' → ' + p.valor;
+    if (d.decision_type === 'limite_conta') return 'limite ' + (p.debit_limit_hr === '' ? 'padrão' : K.fmt(p.debit_limit_hr) + ' HR');
+    if (d.decision_type === 'carta_principios') return p.titulo || 'Carta de princípios';
+    return d.subject_ref;
+  }
+
+  function desenhaCarta(c) {
+    var alvo = K.limpa($('gov-carta'));
+    alvo.appendChild(K.el('div', { cls: 'moeda-linha' }, [K.el('h3', { text: c.titulo }),
+      K.distintivo(c.ratificada ? 'Ratificada pela assembleia' : 'Fatores iniciais do Guia, aguardando ratificação', c.ratificada ? 'success' : 'warning')]));
+    (c.texto || []).forEach(function(t) { alvo.appendChild(K.el('p', { text: t })); });
+  }
+
+  function formAssembleia(d) {
+    var f = K.el('form', { attrs: { autocomplete: 'off' } });
+    var campos = {
+      assembly_date: K.el('input', { attrs: { type: 'date', required: 'required' } }),
+      present_count: K.el('input', { attrs: { type: 'text', inputmode: 'numeric', required: 'required' } }),
+      votes_for_count: K.el('input', { attrs: { type: 'text', inputmode: 'numeric', required: 'required' } }),
+      votes_against_count: K.el('input', { attrs: { type: 'text', inputmode: 'numeric', required: 'required' } }),
+      abstentions_count: K.el('input', { attrs: { type: 'text', inputmode: 'numeric', value: '0' } }),
+      minutes_url: K.el('input', { attrs: { type: 'url', placeholder: 'https:// (link da ata)', required: 'required' } })
+    };
+    f.appendChild(K.el('div', { cls: 'form-grid' }, [
+      K.campo('Data da assembleia', campos.assembly_date), K.campo('Presentes', campos.present_count), K.campo('Votos a favor', campos.votes_for_count),
+      K.campo('Votos contra', campos.votes_against_count), K.campo('Abstenções', campos.abstentions_count), K.campo('Link da ata', campos.minutes_url)
+    ]));
+    f.appendChild(K.el('p', { cls: 'moeda-ajuda', text: 'Quatro olhos: quem propôs não registra. Sem ata e sem quórum nada é aprovado.' }));
+    f.appendChild(K.el('div', { cls: 'moeda-acoes' }, [K.el('button', { cls: 'btn btn-primary btn-sm', text: 'Registrar resultado', attrs: { type: 'submit' } })]));
+    f.addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      var r = {};
+      Object.keys(campos).forEach(function(k) { r[k] = campos[k].value; });
+      K.call('apiMoedaRegistrarAssembleia', [d.id, r]).then(function(x) {
+        K.toast(x.status === 'aprovada' ? 'Decisão aprovada.' : 'Decisão rejeitada.', x.status === 'aprovada' ? 'success' : 'info');
+        carrega();
+      }).catch(function(e) { K.aviso($('gov-aviso'), (e && e.message) || 'Não foi possível registrar.', 'danger'); });
+    });
+    return f;
+  }
+
+  function desenhaDecisoes(lista) {
+    var alvo = K.limpa($('gov-decisoes'));
+    var visiveis = lista.filter(function(d) { return d.id !== 'DEC_FUNDADORA'; }).slice().reverse();
+    if (!visiveis.length) { alvo.appendChild(K.el('p', { cls: 'muted', text: 'Nenhuma decisão ainda.' })); return; }
+    visiveis.forEach(function(d) {
+      var st = STATUS[d.status] || [d.status, 'neutral'];
+      var extra = [];
+      if (d.assembly_date) extra.push(K.el('p', { cls: 'moeda-ajuda', text: 'Assembleia de ' + K.data(d.assembly_date) + ': ' + d.present_count + ' presentes, ' + d.votes_for_count + ' a favor, ' + d.votes_against_count + ' contra.' }));
+      if (d.status === 'proposta' && estado.souConselho) extra.push(formAssembleia(d));
+      if (d.status === 'aprovada' && (estado.souConselho || estado.souAdmin)) {
+        extra.push(K.el('div', { cls: 'moeda-acoes' }, [K.el('button', { cls: 'btn btn-primary btn-sm', text: 'Aplicar decisão', attrs: { type: 'button' }, on: { click: function() {
+          K.call('apiMoedaAplicarDecisao', [d.id]).then(function(x) { K.toast('Decisão aplicada: ' + x.efeito, 'success'); carrega(); })
+            .catch(function(e) { K.aviso($('gov-aviso'), (e && e.message) || 'Não foi possível aplicar.', 'danger'); });
+        } } })]));
+      }
+      alvo.appendChild(K.el('div', { cls: 'moeda-cartao' }, [
+        K.el('div', { cls: 'moeda-linha' }, [K.el('h3', { text: NOMES_TIPO[d.decision_type] || d.decision_type }), K.distintivo(st[0], st[1])]),
+        K.el('p', { text: resumoDaProposta(d) })
+      ].concat(extra)));
+    });
+  }
+
+  function mostraCamposDoTipo() {
+    var tipo = $('gov-tipo').value;
+    Array.prototype.slice.call(document.querySelectorAll('#gov-form [data-para]')).forEach(function(c) {
+      c.classList.toggle('hidden', c.getAttribute('data-para').split(' ').indexOf(tipo) === -1);
+    });
+  }
+
+  function proposta() {
+    var tipo = $('gov-tipo').value;
+    if (tipo === 'fator') return { item_code: $('gov-item').value, mudancas: { hr_per_unit: $('gov-fator').value } };
+    if (tipo === 'bonus') return { code: $('gov-bonus').value, mudancas: { bonus_pct: $('gov-bonus-pct').value } };
+    if (tipo === 'parametro') return { chave: $('gov-chave').value, valor: $('gov-valor').value };
+    if (tipo === 'limite_conta') return { account_id: $('gov-conta').value, debit_limit_hr: $('gov-limite').value };
+    if (tipo === 'suspensao' || tipo === 'reativacao' || tipo === 'encerramento') return { account_id: $('gov-conta').value };
+    if (tipo === 'estorno' || tipo === 'manter_lancamento') return { exchange_id: $('gov-troca').value };
+    return { texto: $('gov-carta-texto').value.split('\n').map(function(l) { return l.trim(); }).filter(Boolean), titulo: 'Carta de princípios' };
+  }
+
+  function propor(ev) {
+    ev.preventDefault();
+    K.call('apiMoedaProporDecisao', [{ decision_type: $('gov-tipo').value, group_id: estado.conta.group_id, proposal: proposta() }]).then(function() {
+      K.aviso($('gov-resposta'), 'Decisão proposta. Leve à assembleia e registre o resultado.', 'success');
+      carrega();
+    }).catch(function(e) { K.aviso($('gov-resposta'), (e && e.message) || 'Não foi possível propor.', 'danger'); });
+  }
+
+  function saida(texto) { $('gov-saida').textContent = texto; }
+
+  function carrega() {
+    K.aviso($('gov-aviso'), '');
+    Promise.all([
+      K.call('apiMoedaCartaPrincipios', []), K.call('apiMoedaDecisoes', [{}]),
+      K.call('apiMoedaMinhaConta', []).catch(function() { return null; })
+    ]).then(function(r) {
+      estado.conta = r[2];
+      var u = window.SoilApp && window.SoilApp.state && window.SoilApp.state.user;
+      estado.souAdmin = !!u && u.role_code === 'ADMIN';
+      estado.souConselho = !!estado.conta && estado.conta.funcao_no_grupo === 'conselho_moeda';
+      desenhaCarta(r[0]);
+      desenhaDecisoes(r[1]);
+      $('gov-conselho').classList.toggle('hidden', !estado.souConselho);
+      if (!estado.souConselho) return null;
+      return Promise.all([
+        K.call('apiMoedaContasDoGrupo', [estado.conta.group_id]), K.call('apiMoedaCatalogo', [{}]), K.call('apiMoedaRegrasBonus', []), K.call('apiMoedaPendencias', [])
+      ]).then(function(s) {
+        K.opcoes($('gov-tipo'), TIPOS.map(function(t) { return { value: t[0], label: t[1] }; }));
+        K.opcoes($('gov-item'), s[1].map(function(i) { return { value: i.code, label: i.name + (i.status === 'pendente_decisao' ? ' (sem fator)' : '') }; }));
+        K.opcoes($('gov-bonus'), s[2].map(function(b) { return { value: b.code, label: b.description + ' (' + b.bonus_pct + '%)' }; }));
+        K.opcoes($('gov-chave'), PARAMETROS.map(function(p) { return { value: p, label: p }; }));
+        K.opcoes($('gov-conta'), s[0].filter(function(c) { return c.account_type === 'membro'; }).map(function(c) { return { value: c.id, label: c.label + ' (' + c.status + ')' }; }));
+        K.opcoes($('gov-troca'), (s[3].contestadas || []).map(function(t) { return { value: t.id, label: t.item_name + ' · ' + K.fmt(t.value_hr) + ' HR · ' + t.contest_reason }; }), 'Nenhuma contestada');
+        mostraCamposDoTipo();
+      });
+    }).catch(function(e) { K.aviso($('gov-aviso'), (e && e.message) || 'Não foi possível abrir a assembleia.', 'warning'); });
+  }
+
+  $('gov-atualizar').addEventListener('click', carrega);
+  $('gov-tipo').addEventListener('change', mostraCamposDoTipo);
+  $('gov-form').addEventListener('submit', propor);
+  $('gov-relatorio').addEventListener('click', function() {
+    K.call('apiMoedaRelatorioAssembleia', [{ group_id: estado.conta && estado.conta.group_id }]).then(function(r) { saida(r.csv); })
+      .catch(function(e) { saida((e && e.message) || 'Não foi possível gerar o relatório.'); });
+  });
+  $('gov-cadeia').addEventListener('click', function() {
+    K.call('apiMoedaVerificarCadeia', []).then(function(r) {
+      saida(r.ok ? 'Livro-razão íntegro: ' + r.total + ' lançamentos conferidos.' : 'ATENÇÃO: o livro-razão está quebrado no lançamento ' + r.primeiro_seq_quebrado + ' (' + r.motivo + ').');
+    }).catch(function(e) { saida((e && e.message) || 'Não foi possível conferir.'); });
+  });
+  $('gov-invariante').addEventListener('click', function() {
+    K.call('apiMoedaInvariante', [estado.conta && estado.conta.group_id]).then(function(r) {
+      saida(r.ok ? 'Soma dos saldos do grupo: zero. Tudo certo.' : 'ATENÇÃO: a soma dos saldos é ' + K.fmt(r.soma_hr) + ' HR.');
+    }).catch(function(e) { saida((e && e.message) || 'Não foi possível conferir.'); });
+  });
+  K.onRoute('moeda-assembleia', carrega);
+})();
+</script>

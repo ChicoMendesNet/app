@@ -1,0 +1,126 @@
+<!--
+  @file AppShell.html
+  @description Shell visual principal com regiões de navegação, conteúdo e feedback.
+  @responsabilidades Mantém layout responsivo e pontos onde as vistas CRUD são montadas.
+  @integrações AppNavigation, LoadingView, Toast, ErrorView, DashboardView e todas as vistas CRUD.
+  @dados Estado de rota e conteúdo dinâmico.
+  @segurança Oculta ações não autorizadas via estado de sessão.
+  @extensão Adicionar layout por perfil e modo offline.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<div id="app" class="app-shell login-mode">
+  <header class="topbar">
+    <!-- Hamburger: visible only on mobile -->
+    <button id="sidebar-toggle" class="btn-icon" aria-label="Menu" aria-expanded="false">
+      <i class="material-icons">menu</i>
+    </button>
+
+    <!-- Brand: logo mark + name -->
+    <div class="brand">
+      <div class="brand-logo-mark" aria-hidden="true">
+        <img src="data:image/png;base64,<?!= include_('BrandLogoBase64'); ?>" alt="Logo ChicoMendesNet" width="48" height="48" />
+      </div>
+      <span class="brand-name">ChicoMendes<span>Net</span></span>
+    </div>
+
+    <!-- Identity: avatar + username + logout -->
+    <div id="identity" class="topbar-identity">
+      <!-- Populated by AppClient once session is established:
+           avatar initial, username text, and logout button are
+           injected here via JS (AppClient.renderIdentity). -->
+    </div>
+  </header>
+
+  <div class="app-body">
+    <aside id="sidebar"><?!= include_('AppNavigation'); ?></aside>
+    <main id="main-content" class="main-content">
+      <!-- Breadcrumbs e navegação hierárquica -->
+      <div id="breadcrumb-container" aria-label="Navegação estrutural"></div>
+      <button class="breadcrumb-back-mobile" id="breadcrumb-back-btn" style="display:none">
+        <i class="material-icons" style="font-size:18px">arrow_back</i>
+        <span id="breadcrumb-back-label">Voltar</span>
+      </button>
+      
+      <?!= include_('LoginView'); ?>
+      <?!= include_('LoadingView'); ?>
+      <?!= include_('DashboardView'); ?>
+      <?!= include_('ErrorView'); ?>
+
+      <!-- Propriedades e Talhões -->
+      <?!= include_('PropertyListView'); ?>
+      <?!= include_('PlotListView'); ?>
+
+      <!-- Sistemas Agroflorestais -->
+      <?!= include_('AgroforestryListView'); ?>
+
+      <!-- Solo -->
+      <?!= include_('SoilSampleListView'); ?>
+
+      <!-- Avaliação Visual -->
+      <?!= include_('VisualAssessmentListView'); ?>
+      <?!= include_('VisualIndicatorCatalog'); ?>
+      <?!= include_('FieldProtocolView'); ?>
+
+      <!-- Manejo e Eventos -->
+      <?!= include_('ManagementPracticeListView'); ?>
+
+      <!-- Literatura -->
+      <?!= include_('LiteratureSourceListView'); ?>
+      <?!= include_('ComparisonMatrixView'); ?>
+
+      <!-- Decisão AHP/Fuzzy -->
+      <?!= include_('AhpMatrixForm'); ?>
+      <?!= include_('DecisionCriteriaView'); ?>
+      <?!= include_('DecisionScenarioView'); ?>
+      <?!= include_('DecisionResultView'); ?>
+      <?!= include_('RecommendationPanel'); ?>
+      <?!= include_('NcaSemView'); ?>
+      <?!= include_('AnalysisWizardView'); ?>
+
+      <!-- Moeda social HR -->
+      <?!= include_('CurrencyViewKit'); ?>
+      <?!= include_('CurrencyWalletView'); ?>
+      <?!= include_('CurrencyImpactView'); ?>
+      <?!= include_('WaterMapView'); ?>
+      <?!= include_('CurrencyGovernanceView'); ?>
+
+      <!-- Cerrado em Pé -->
+      <?!= include_('CerradoAreasView'); ?>
+      <?!= include_('CerradoVerificationView'); ?>
+      <?!= include_('CerradoRewardView'); ?>
+      <?!= include_('CerradoPanelView'); ?>
+
+      <!-- Relatórios -->
+      <?!= include_('ReportsView'); ?>
+
+      <!-- Administração -->
+      <?!= include_('UserAdminView'); ?>
+      <?!= include_('RolePermissionView'); ?>
+      <?!= include_('AuditLogView'); ?>
+      <?!= include_('SettingsView'); ?>
+      <?!= include_('MaturityDashboardView'); ?>
+      <?!= include_('FrontendMaturityView'); ?>
+
+      <!-- Utilitários e Diálogos -->
+      <?!= include_('HelpView'); ?>
+      <?!= include_('AboutView'); ?>
+      <?!= include_('ConfirmDialog'); ?>
+      <?!= include_('RecordFormView'); ?>
+      <?!= include_('Modal'); ?>
+      <?!= include_('ChartPanel'); ?>
+      <?!= include_('SpeciesCatalogView'); ?>
+    </main>
+  </div>
+  <?!= include_('Toast'); ?>
+</div>
+
+<script>
+  document.getElementById('sidebar-toggle')?.addEventListener('click', function() {
+    var s = document.getElementById('sidebar');
+    s.classList.toggle('sidebar-open');
+    this.setAttribute('aria-expanded', s.classList.contains('sidebar-open'));
+  });
+</script>

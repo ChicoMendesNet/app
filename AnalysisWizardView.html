@@ -1,0 +1,314 @@
+<!--
+  @file AnalysisWizardView.html
+  @description Guia passo a passo das análises de apoio à decisão (AHP, NCA-SEM e fsQCA), com o que o sistema faz hoje e o que é feito no notebook.py.
+  @responsabilidades Explica quando usar cada análise, quais dados usar, como rodar, como importar e como ler o resultado.
+  @integrações AppClient (rota analysiswizard). Menciona as telas Decisões (AHP/Fuzzy), Resultados de decisão, Análises NCA-SEM, Fontes Literárias e a galeria do Painel.
+  @dados Nenhum: texto de orientação. Os exemplos numéricos são ilustrativos e estão marcados como tal.
+  @segurança Somente orientação; os dados reais continuam protegidos pelas permissões de cada perfil.
+  @extensão Ao mudar uma tela ou um comando, atualize o texto correspondente aqui e em GOOGLE_COLAB_README.md.
+-->
+<section id="analysiswizard-view" data-view="analysiswizard-view" class="panel hidden" data-entity="analysiswizard">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon" style="background:var(--info-50);color:var(--info)"><i class="material-icons">school</i></div>
+      <div>
+        <h1 class="section-header__title">Guia de Análises</h1>
+        <p class="section-header__subtitle">Quando usar AHP, NCA-SEM e fsQCA, quais dados usar, como rodar e como ler o resultado</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:var(--space-5)">
+    <h2 style="font-size:var(--text-xl);margin:0 0 var(--space-3)">Antes de começar</h2>
+    <ul class="text-sm" style="margin:0;padding-left:1.2rem;line-height:1.6">
+      <li><strong>Onde estão os dados:</strong> amostras de solo, análises químicas e físicas, avaliações visuais, práticas de manejo e eventos de fogo. Os dados são lançados pela equipe técnica; as análises de solo e os eventos de fogo ficam na planilha do projeto, que o notebook lê diretamente.</li>
+      <li><strong>Onde as análises rodam:</strong> o AHP pode ser conferido no sistema (Decisões) e calculado completamente no notebook. NCA-SEM e fsQCA rodam no notebook.py, no Google Colab ou no computador da equipe técnica.</li>
+      <li><strong>Quem vê o quê:</strong> todos veem a galeria de gráficos no Painel. Decisões (AHP/Fuzzy), Resultados de decisão e Fontes Literárias são para técnicos e administradores. Análises NCA-SEM, Relatórios e a importação de resultados são só para administradores.</li>
+      <li><strong>Associação não é prova:</strong> estas análises mostram relações presentes nos dados. Elas apontam caminhos para testar em campo, mas não provam que uma prática produz o resultado.</li>
+      <li><strong>Dado faltando não vira zero:</strong> uma parcela sem medida sai da análise, e o programa informa quantas ficaram de fora.</li>
+    </ul>
+  </div>
+
+  <h2 style="font-size:var(--text-xl);margin:0 0 var(--space-3)">Escolha a análise</h2>
+  <p class="text-sm text-muted mb-4">Cada análise responde a uma pergunta diferente sobre o sistema agroflorestal. Toque em uma para ver o passo a passo.</p>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--space-4)">
+    <div class="wizard-method-card card" data-method="ahp" style="border:2px solid var(--brand);cursor:pointer">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-2);color:var(--brand)">AHP</h3>
+      <span class="badge badge-primary">Decisão multicritério</span>
+      <p class="text-sm" style="margin:var(--space-3) 0 var(--space-2)"><strong>Quando usar:</strong> escolher entre alternativas (cultivares, técnicas de manejo, onde investir) quando há vários critérios.</p>
+      <p class="text-sm text-muted" style="margin:0 0 var(--space-2)"><strong>Pergunta:</strong> qual opção é a melhor considerando os critérios juntos?</p>
+      <p class="text-xs" style="background:var(--gray-50);padding:var(--space-2);border-radius:var(--radius-sm);margin:0"><strong>Exemplo:</strong> comparar leguminosas para adubação verde por custo, crescimento, fixação de nitrogênio e tolerância à seca.</p>
+    </div>
+
+    <div class="wizard-method-card card" data-method="nca" style="border:2px solid var(--accent);cursor:pointer">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-2);color:var(--accent)">NCA-SEM</h3>
+      <span class="badge badge-warning">Gargalos e relações</span>
+      <p class="text-sm" style="margin:var(--space-3) 0 var(--space-2)"><strong>Quando usar:</strong> descobrir fatores sem os quais o resultado não chega a um certo nível (NCA) e entender como as práticas se relacionam (SEM).</p>
+      <p class="text-sm text-muted" style="margin:0 0 var(--space-2)"><strong>Pergunta:</strong> abaixo de que nível de um fator o resultado fica limitado?</p>
+      <p class="text-xs" style="background:var(--gray-50);padding:var(--space-2);border-radius:var(--radius-sm);margin:0"><strong>Exemplo:</strong> ver se, com pouca matéria orgânica, nenhuma parcela alcança nota visual alta. A linha de teto do gráfico mostra esse limite.</p>
+    </div>
+
+    <div class="wizard-method-card card" data-method="fsqca" style="border:2px solid var(--success);cursor:pointer">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-2);color:var(--success)">fsQCA</h3>
+      <span class="badge badge-success">Caminhos múltiplos</span>
+      <p class="text-sm" style="margin:var(--space-3) 0 var(--space-2)"><strong>Quando usar:</strong> descobrir combinações de práticas associadas a um bom resultado e ver se existe mais de um caminho.</p>
+      <p class="text-sm text-muted" style="margin:0 0 var(--space-2)"><strong>Pergunta:</strong> quais combinações de práticas aparecem nas parcelas com solo bem avaliado?</p>
+      <p class="text-xs" style="background:var(--gray-50);padding:var(--space-2);border-radius:var(--radius-sm);margin:0"><strong>Exemplo:</strong> verificar se o bom solo aparece com adubação verde e também com outra combinação, sem ela.</p>
+    </div>
+  </div>
+
+  <div id="wizard-content-container" style="margin-top:var(--space-5)">
+    <!-- Preenchido ao escolher uma análise -->
+  </div>
+</section>
+
+<!-- ============================================================ AHP -->
+<template id="template-ahp-wizard">
+  <div class="wizard-content">
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <div style="display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-4)">
+        <button class="btn btn-ghost btn-sm" id="btn-back-to-selection"><i class="material-icons" style="font-size:18px">arrow_back</i> Voltar</button>
+        <h2 style="font-size:var(--text-xl);margin:0">Passo a passo: AHP</h2>
+      </div>
+
+      <div class="alert-banner alert-banner-info" style="margin-bottom:var(--space-4)">
+        <div class="alert-banner__content">
+          <div class="alert-banner__title">O que é</div>
+          <div class="alert-banner__desc">O AHP compara as alternativas duas a duas, em cada critério, e combina essas comparações com o peso de cada critério. Na comparação usa-se a escala de 1 (igual) a 9 (extremamente mais importante); os inversos (1/3, 1/5 …) indicam que a outra alternativa é melhor. O resultado é uma pontuação de 0 a 1 por alternativa.</div>
+        </div>
+      </div>
+
+      <div class="alert-banner alert-banner-warning" style="margin-bottom:var(--space-4)">
+        <div class="alert-banner__content">
+          <div class="alert-banner__title">Como funciona no sistema hoje</div>
+          <div class="alert-banner__desc">
+            Em <strong>Decisões (AHP/Fuzzy)</strong> você cadastra o cenário (o objetivo), as alternativas e os critérios. Cada critério recebe um
+            <strong>peso informado</strong>: o sistema não calcula o peso dos critérios a partir de comparações.
+            O botão <strong>Calcular ranking</strong> usa os julgamentos já registrados, mostra a pontuação de cada alternativa e grava o resultado em <strong>Resultados de decisão</strong>.
+            A tela para digitar os julgamentos pareados ainda não está disponível: a equipe técnica os registra, e o cálculo completo (consistência, sensibilidade e os métodos fuzzy Chang e Buckley) é feito no notebook.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-3)">1. Defina o objetivo e as alternativas</h3>
+      <p class="text-sm">Escreva o objetivo em uma frase, por exemplo: <em>"escolher a leguminosa para adubação verde no próximo ciclo"</em>. Liste de 3 a 7 alternativas (por exemplo, crotalária, feijão-guandu, mucuna-preta, lab-lab). Com menos de 3 não há o que comparar; com mais de 7, o número de comparações cresce muito.</p>
+      <p class="text-xs text-muted">No sistema: Decisões (AHP/Fuzzy) → Novo cenário de decisão.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">2. Escolha critérios mensuráveis e dê um peso a cada um</h3>
+      <p class="text-sm">Prefira critérios que se medem ou se comparam: custo da semente (R$/kg), dias até a cobertura completa do solo, nitrogênio fixado (estimativa da literatura) e tolerância à seca (nota de 1 a 5 dada por agricultores). "Planta bonita" é subjetivo; "altura aos 60 dias" não é.</p>
+      <p class="text-xs text-muted">No sistema: Decisões (AHP/Fuzzy) → Novo critério de decisão. O campo de peso é o peso do critério; os pesos são normalizados no cálculo.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">3. Registre de onde vêm os dados</h3>
+      <p class="text-sm">Dados de literatura, de testes próprios ou de fornecedores devem ficar registrados. Em <strong>Fontes Literárias</strong> (botão Adicionar fonte), informe título, autores, ano e o tipo de fonte (texto livre, por exemplo "relatório técnico" ou "dado de campo"), além do DOI ou link quando houver.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">4. Compare as alternativas dois a dois, em cada critério</h3>
+      <p class="text-sm">Pergunta para cada par: <em>"entre A e B, neste critério, qual é melhor e quanto?"</em> Ex.: no custo, se a crotalária custa menos que o feijão-guandu, ela recebe um valor acima de 1 (por exemplo, 3 = um pouco melhor). Se o outro for melhor, use o inverso. Todos os pares precisam de julgamento: pares faltando impedem o cálculo.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">5. Confira a consistência</h3>
+      <p class="text-sm">Cada critério tem uma razão de consistência (CR). Com <strong>CR abaixo de 0,10</strong> os julgamentos são consistentes. Acima disso há contradições (por exemplo, A é melhor que B, B é melhor que C, e C é melhor que A): revise os pares que destoam. A equipe técnica confere o CR de cada critério.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">6. Calcule o ranking e leia o resultado</h3>
+      <p class="text-sm">Em Decisões (AHP/Fuzzy), escolha o cenário e toque em <strong>Calcular ranking</strong>. A pontuação vai de 0 a 1: quanto maior, melhor. Pontuações muito próximas (por exemplo, 0,31 e 0,29) são empate técnico: discuta antes de decidir. O resultado gravado aparece em <strong>Resultados de decisão</strong>.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">7. Teste a robustez</h3>
+      <p class="text-sm">Pergunte: <em>"se este critério pesasse mais, o primeiro lugar mudaria?"</em> A análise de sensibilidade responde isso e é feita no notebook (comando <code>ahp</code>). Decisões que não mudam com pequenas variações são mais firmes.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">Decisão em grupo</h3>
+      <p class="text-sm">Cada julgamento guarda quem o deu, mas o sistema não calcula a média entre as pessoas nem mede o consenso. Quando as respostas divergem muito (um disse 1 e outro disse 9), discuta antes de consolidar uma única matriz.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">No notebook (cálculo completo)</h3>
+      <pre class="text-xs" style="background:var(--gray-50);padding:var(--space-3);border-radius:var(--radius-sm);overflow-x:auto"><code>python notebook.py ahp decisao.json --metodo todos --saida ahp.json</code></pre>
+      <p class="text-xs text-muted">O arquivo <code>decisao.json</code> traz criterios, alternativas, matriz_criterios e matrizes_alternativas (modelo: tools/exemplos/ahp_saf_exemplo.json). <code>--metodo</code> aceita ahp (Saaty), chang e buckley (fuzzy). A saída traz ranking, CR e sensibilidade por critério. O resultado fica no arquivo e no terminal; ainda não há tela para importá-lo.</p>
+    </div>
+  </div>
+</template>
+
+<!-- ============================================================ NCA-SEM -->
+<template id="template-nca-wizard">
+  <div class="wizard-content">
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <div style="display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-4)">
+        <button class="btn btn-ghost btn-sm" id="btn-back-to-selection-nca"><i class="material-icons" style="font-size:18px">arrow_back</i> Voltar</button>
+        <h2 style="font-size:var(--text-xl);margin:0">Passo a passo: NCA-SEM</h2>
+      </div>
+
+      <div class="alert-banner alert-banner-info" style="margin-bottom:var(--space-4)">
+        <div class="alert-banner__content">
+          <div class="alert-banner__title">O que é</div>
+          <div class="alert-banner__desc"><strong>NCA</strong> (Análise de Condições Necessárias) pergunta abaixo de que nível de um fator o resultado não consegue chegar. Ela traça a <strong>linha de teto</strong>: o maior resultado observado para cada nível do fator. <strong>SEM</strong> (Modelagem de Equações Estruturais) testa um desenho de relações entre práticas, solo e resultado e estima quanto do efeito passa por uma etapa intermediária.</div>
+        </div>
+      </div>
+
+      <div class="alert-banner alert-banner-warning" style="margin-bottom:var(--space-4)">
+        <div class="alert-banner__content">
+          <div class="alert-banner__title">Como ler</div>
+          <div class="alert-banner__desc">Os dados vêm de um mesmo momento, então o resultado mostra associações. Se uma etapa intermediária explica a maior parte de um efeito, isso sugere um caminho a testar em campo; não prova o mecanismo.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-3)">A. Gargalos (NCA)</h3>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">1. Escolha o resultado (Y) que você quer aumentar</h4>
+      <p class="text-sm">Exemplos da planilha: <code>Score_Visual_IQV</code> (nota visual do solo, 0 a 100) e <code>Saturacao_Bases_V</code> (%).</p>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">2. Escolha os fatores candidatos (X)</h4>
+      <ul class="text-sm" style="line-height:1.6">
+        <li><code>Materia_Organica</code>: g/dm³ (a análise de solo traz % e o notebook converte)</li>
+        <li><code>P_Mehlich_mg_dm3</code>: fósforo, mg/dm³ (só pelo extrator Mehlich-1)</li>
+        <li><code>Cobertura_Morta</code>, <code>Adubacao_Verde</code>, <code>Podas_Estratificacao</code>: intensidade da prática, de 0 a 100</li>
+        <li><code>Anos_sem_fogo</code>: anos desde o último evento de fogo registrado</li>
+        <li><code>Diversidade_Estratos</code>: índice de 0 a 100 do indicador de campo</li>
+      </ul>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">3. Reúna os dados</h4>
+      <p class="text-sm">O notebook monta a tabela sozinho a partir da planilha do projeto: uma linha por amostra, com as variáveis acima. Para rodar são necessários pelo menos 3 casos, mas resultados estáveis precisam de dezenas de parcelas com variação nos fatores e no resultado.</p>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">4. Rode a NCA (uma condição X por vez)</h4>
+      <pre class="text-xs" style="background:var(--gray-50);padding:var(--space-3);border-radius:var(--radius-sm);overflow-x:auto"><code>python notebook.py nca --dados planilha --x Materia_Organica --y Score_Visual_IQV --saida nca.json</code></pre>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">5. Leia o efeito d</h4>
+      <p class="text-sm">Um fator é <strong>condição necessária</strong> quando ao mesmo tempo: <strong>d ≥ 0,1</strong>, <strong>p &lt; 0,05</strong> e <strong>precisão ≥ 95%</strong> (precisão é a proporção de casos abaixo ou sobre a linha de teto). O tamanho do gargalo d é classificado em pequeno (menos de 0,1), médio (0,1 a 0,3), grande (0,3 a 0,5) e muito grande (0,5 ou mais).</p>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">6. Veja o gráfico</h4>
+      <p class="text-sm">O gráfico <em>nca_teto</em> mostra a linha de teto e o mínimo de X abaixo do qual o resultado alto não aparece. Ele fica na galeria do Painel depois de gerado (comando <code>graficos</code> ou <code>png</code>).</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-3)">B. Relações (SEM)</h3>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">1. Desenhe as hipóteses</h4>
+      <p class="text-sm">Exemplo: manejo agroecológico → saúde do solo → resiliência do SAF, além de uma possível ligação direta entre manejo e resiliência.</p>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">2. Escolha os indicadores de cada construto (3 a 5 por construto)</h4>
+      <p class="text-sm">Modelo de exemplo (tools/exemplos/sem_saf_exemplo.txt), na sintaxe do semopy:</p>
+      <pre class="text-xs" style="background:var(--gray-50);padding:var(--space-3);border-radius:var(--radius-sm);overflow-x:auto"><code>Manejo_Agroecologico =~ Adubacao_Verde + Cobertura_Morta + Podas_Estratificacao
+Saude_Solo =~ Materia_Organica + Saturacao_Bases_V + Bioindicadores_BioAS + Score_Visual_IQV
+Resiliencia_SAF =~ Diversidade_Estratos + Tolerancia_Seca + Estabilidade_Produtiva
+Saude_Solo ~ Manejo_Agroecologico
+Resiliencia_SAF ~ Saude_Solo + Manejo_Agroecologico</code></pre>
+      <p class="text-xs text-muted">Bioindicadores, tolerância à seca e estabilidade produtiva vêm das avaliações de campo, quando registradas.</p>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">3. Rode o modelo</h4>
+      <pre class="text-xs" style="background:var(--gray-50);padding:var(--space-3);border-radius:var(--radius-sm);overflow-x:auto"><code>python notebook.py sem --dados planilha --modelo modelo.txt --indireto Manejo_Agroecologico Saude_Solo Resiliencia_SAF --saida sem.json</code></pre>
+
+      <h4 style="font-size:var(--text-base);margin:var(--space-3) 0 var(--space-2)">4. Leia os coeficientes e o efeito indireto</h4>
+      <p class="text-sm">Os coeficientes padronizados (β) mostram a força de cada ligação, com p-valor. O efeito indireto é o produto dos caminhos que passam pela etapa intermediária. Como referência orientativa (Hu e Bentler, 1999): CFI e TLI de 0,95 ou mais, RMSEA de 0,06 ou menos e SRMR de 0,08 ou menos. O relatório mostra os valores e não dá veredito: a decisão é de quem analisa.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-3)">Importar o resultado no sistema</h3>
+      <p class="text-sm">Em <strong>Análises NCA-SEM</strong> (administração), abra a aba <strong>5. Importar Resultados (JSON)</strong>, cole o conteúdo do JSON gerado (ou o pacote da atualização diária) e toque em <strong>Carregar Cálculos no Painel</strong>. O painel deixa o modo de demonstração e mostra os resultados importados. Dados sintéticos aparecem sempre marcados como demonstração.</p>
+    </div>
+  </div>
+</template>
+
+<!-- ============================================================ fsQCA -->
+<template id="template-fsqca-wizard">
+  <div class="wizard-content">
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <div style="display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-4)">
+        <button class="btn btn-ghost btn-sm" id="btn-back-to-selection-fsqca"><i class="material-icons" style="font-size:18px">arrow_back</i> Voltar</button>
+        <h2 style="font-size:var(--text-xl);margin:0">Passo a passo: fsQCA</h2>
+      </div>
+
+      <div class="alert-banner alert-banner-info" style="margin-bottom:var(--space-4)">
+        <div class="alert-banner__content">
+          <div class="alert-banner__title">O que é</div>
+          <div class="alert-banner__desc">O fsQCA procura combinações de práticas (receitas) associadas ao resultado. Cada parcela recebe um grau de pertença de 0 a 1 em cada condição e no resultado. Duas medidas guiam a leitura: <strong>consistência</strong> (dos casos com a receita, quantos têm o resultado) e <strong>cobertura</strong> (quantos casos com o resultado a receita explica). Pode haver mais de um caminho, o que se chama equifinalidade.</div>
+        </div>
+      </div>
+
+      <div class="alert-banner alert-banner-warning" style="margin-bottom:var(--space-4)">
+        <div class="alert-banner__content">
+          <div class="alert-banner__title">Notação</div>
+          <div class="alert-banner__desc"><code>*</code> significa E, <code>+</code> significa OU e <code>~</code> significa ausência. Por exemplo, <code>Podas_Estratificacao*~Adubacao_Verde</code> lê-se: com podas E sem adubação verde.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);margin:0 0 var(--space-3)">1. Defina o resultado</h3>
+      <p class="text-sm">Exemplo: <code>Score_Visual_IQV</code> (nota visual do solo, 0 a 100). O programa converte a nota em pertença de 0 a 1.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">2. Escolha de 4 a 6 condições</h3>
+      <p class="text-sm">Mais de 6 condições geram muitas combinações (com 6 há 64) e a leitura fica difícil. Condições disponíveis na planilha: <code>Podas_Estratificacao</code>, <code>Cobertura_Morta</code>, <code>Adubacao_Verde</code>, <code>Anos_sem_fogo</code> e <code>Diversidade_Estratos</code>.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">3. Entenda a calibração</h3>
+      <p class="text-sm">Cada variável é convertida em pertença de 0 a 1 com três âncoras: 5% (claramente fora), 50% (ponto de cruzamento) e 95% (claramente dentro). O projeto usa estas âncoras padrão, que são premissas a revisar com a equipe técnica:</p>
+      <table class="text-xs" style="width:100%;border-collapse:collapse;margin:var(--space-2) 0">
+        <thead><tr><th style="text-align:left;padding:4px">Variável</th><th style="text-align:left;padding:4px">Âncoras (5% / 50% / 95%)</th></tr></thead>
+        <tbody>
+          <tr><td style="padding:4px">Podas_Estratificacao</td><td style="padding:4px">30 / 50 / 70</td></tr>
+          <tr><td style="padding:4px">Cobertura_Morta</td><td style="padding:4px">30 / 55 / 75</td></tr>
+          <tr><td style="padding:4px">Adubacao_Verde</td><td style="padding:4px">15 / 30 / 50</td></tr>
+          <tr><td style="padding:4px">Anos_sem_fogo</td><td style="padding:4px">1,5 / 4 / 6</td></tr>
+          <tr><td style="padding:4px">Diversidade_Estratos</td><td style="padding:4px">30 / 50 / 70</td></tr>
+          <tr><td style="padding:4px">Score_Visual_IQV</td><td style="padding:4px">40 / 60 / 75</td></tr>
+        </tbody>
+      </table>
+      <p class="text-xs text-muted">Para variáveis sem âncora padrão, use <code>--ancoras percentil</code>: as âncoras passam a ser percentis da própria amostra.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">4. Reúna as parcelas</h3>
+      <p class="text-sm">Use de 10 a 50 parcelas, incluindo sucessos e fracassos, e casos com e sem cada prática. Não é uma amostra aleatória: o que importa é a variação nas condições.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">5. Rode a análise</h3>
+      <pre class="text-xs" style="background:var(--gray-50);padding:var(--space-3);border-radius:var(--radius-sm);overflow-x:auto"><code>python notebook.py fsqca --dados planilha --resultado Score_Visual_IQV --condicoes Podas_Estratificacao Cobertura_Morta Adubacao_Verde Anos_sem_fogo Diversidade_Estratos --saida fsqca.json</code></pre>
+      <p class="text-xs text-muted">Parcelas com dado faltando saem da análise, e o programa informa quantas.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">6. Leia os caminhos</h3>
+      <p class="text-sm">A <strong>solução intermediária</strong> é a usada na interpretação. Ela traz, para cada caminho, a expressão, a consistência e as coberturas bruta e única. A solução geral só é aceita quando a consistência geral é de 0,75 ou mais (critério do programa). Cada caminho é uma receita alternativa: não é a única forma de chegar ao resultado.</p>
+      <p class="text-xs text-muted">Para estudar fracassos, crie um CSV com o resultado invertido (por exemplo, 100 menos a nota) e rode o mesmo comando com ele, porque o comando lê o resultado de uma coluna.</p>
+
+      <h3 style="font-size:var(--text-lg);margin:var(--space-4) 0 var(--space-3)">7. Importe e veja no sistema</h3>
+      <p class="text-sm">Em <strong>Análises NCA-SEM</strong> (administração), aba <strong>5. Importar Resultados (JSON)</strong>, cole o JSON e toque em <strong>Carregar Cálculos no Painel</strong>. Os caminhos aparecem na aba <strong>3. fsQCA (Caminhos Equifinais)</strong> da mesma tela.</p>
+    </div>
+  </div>
+</template>
+
+<script>
+(function() {
+  function initAnalysisWizard() {
+    var methodCards = document.querySelectorAll('.wizard-method-card');
+    var contentContainer = document.getElementById('wizard-content-container');
+
+    if (!methodCards.length) return;
+
+    methodCards.forEach(function(card) {
+      card.addEventListener('click', function() {
+        var method = this.dataset.method;
+        loadMethodContent(method, contentContainer);
+      });
+    });
+  }
+
+  function loadMethodContent(method, container) {
+    var templateId = 'template-' + method + '-wizard';
+    if (method === 'nca') templateId = 'template-nca-wizard';
+    if (method === 'fsqca') templateId = 'template-fsqca-wizard';
+
+    var template = document.getElementById(templateId);
+    if (!template) return;
+
+    var clone = template.content.cloneNode(true);
+    container.innerHTML = '';
+    container.appendChild(clone);
+
+    // Adiciona listener para botão de voltar
+    var backBtns = container.querySelectorAll('[id^="btn-back-to-selection"]');
+    backBtns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        container.innerHTML = '';
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAnalysisWizard);
+  } else {
+    initAnalysisWizard();
+  }
+})();
+</script>

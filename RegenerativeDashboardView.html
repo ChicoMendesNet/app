@@ -1,0 +1,475 @@
+<div id="regenerative-dashboard-view" class="view-container" data-route="regenerative-dashboard">
+  <div class="view-header">
+    <h2>🌱 Painel Regenerativo Integrado</h2>
+    <p class="subtitle">Economia + Ambiente + Solo + Água + Biodiversidade</p>
+  </div>
+
+  <div class="filters-card">
+    <label>Grupo:</label>
+    <select id="regen-group-select">
+      <option value="">Carregando...</option>
+    </select>
+    <label>Período:</label>
+    <input type="date" id="regen-periodo-inicio" />
+    <span>até</span>
+    <input type="date" id="regen-periodo-fim" />
+    <button onclick="loadRegenerativeDashboard()" class="btn-primary">Atualizar</button>
+  </div>
+
+  <div id="regen-dashboard-loading" style="display:none;">
+    <p>Carregando dados integrados...</p>
+  </div>
+
+  <div id="regen-dashboard-content" style="display:none;">
+    
+    <!-- Resumo Executivo -->
+    <div class="summary-card">
+      <h3>📊 Visão Geral</h3>
+      <div id="regen-summary"></div>
+    </div>
+
+    <!-- Dimensões em Cards -->
+    <div class="dimensions-grid">
+      
+      <!-- Card Moeda HR -->
+      <div class="dimension-card" id="card-moeda">
+        <div class="dimension-icon">💚</div>
+        <h3>Moeda HR</h3>
+        <div class="dimension-metrics"></div>
+        <button onclick="showDetailModal('moeda')" class="btn-link">Ver detalhes →</button>
+      </div>
+
+      <!-- Card Cerrado em Pé -->
+      <div class="dimension-card" id="card-cerrado">
+        <div class="dimension-icon">🌳</div>
+        <h3>Cerrado em Pé</h3>
+        <div class="dimension-metrics"></div>
+        <button onclick="showDetailModal('cerrado')" class="btn-link">Ver detalhes →</button>
+      </div>
+
+      <!-- Card Qualidade do Solo -->
+      <div class="dimension-card" id="card-solo">
+        <div class="dimension-icon">🏞️</div>
+        <h3>Qualidade do Solo</h3>
+        <div class="dimension-metrics"></div>
+        <button onclick="showDetailModal('solo')" class="btn-link">Ver detalhes →</button>
+      </div>
+
+      <!-- Card Água -->
+      <div class="dimension-card" id="card-agua">
+        <div class="dimension-icon">💧</div>
+        <h3>Segurança Hídrica</h3>
+        <div class="dimension-metrics"></div>
+        <button onclick="showDetailModal('agua')" class="btn-link">Ver detalhes →</button>
+      </div>
+
+      <!-- Card Biodiversidade -->
+      <div class="dimension-card" id="card-biodiversidade">
+        <div class="dimension-icon">🦋</div>
+        <h3>Biodiversidade</h3>
+        <div class="dimension-metrics"></div>
+        <button onclick="showDetailModal('biodiversidade')" class="btn-link">Ver detalhes →</button>
+      </div>
+
+      <!-- Card Conexões -->
+      <div class="dimension-card highlight" id="card-conexoes">
+        <div class="dimension-icon">🔗</div>
+        <h3>Integração</h3>
+        <div class="dimension-metrics"></div>
+        <button onclick="showDetailModal('conexoes')" class="btn-link">Ver conexões →</button>
+      </div>
+
+    </div>
+
+    <!-- Relatório Narrativo -->
+    <div class="narrative-card">
+      <h3>📝 Relatório Narrativo</h3>
+      <button onclick="generateNarrativeReport()" class="btn-secondary">Gerar Relatório</button>
+      <button onclick="exportForAnalysis()" class="btn-secondary">Exportar para Análise</button>
+      <pre id="narrative-text" style="white-space: pre-wrap; font-family: inherit;"></pre>
+    </div>
+
+    <!-- Alertas Cruzados -->
+    <div id="cross-alerts" class="alerts-section"></div>
+
+  </div>
+
+  <style>
+    .dimensions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin: 1.5rem 0;
+    }
+
+    .dimension-card {
+      background: var(--background-color, #1a1a2e);
+      border: 1px solid var(--border-color, #16213e);
+      border-radius: 8px;
+      padding: 1.5rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .dimension-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 255, 150, 0.1);
+    }
+
+    .dimension-card.highlight {
+      border-color: var(--accent-color, #00d9ff);
+      background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
+    }
+
+    .dimension-icon {
+      font-size: 2.5rem;
+      text-align: center;
+      margin-bottom: 0.5rem;
+    }
+
+    .dimension-card h3 {
+      text-align: center;
+      color: var(--primary-color, #00ff96);
+      margin: 0.5rem 0 1rem 0;
+      font-size: 1.1rem;
+    }
+
+    .dimension-metrics {
+      min-height: 100px;
+      margin-bottom: 1rem;
+    }
+
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .metric-label {
+      color: var(--text-secondary, #a8b2d1);
+      font-size: 0.9rem;
+    }
+
+    .metric-value {
+      color: var(--text-primary, #e6f1ff);
+      font-weight: 600;
+    }
+
+    .metric-value.positive {
+      color: var(--success-color, #00ff96);
+    }
+
+    .metric-value.warning {
+      color: var(--warning-color, #ffc107);
+    }
+
+    .metric-value.critical {
+      color: var(--error-color, #ff6b6b);
+    }
+
+    .summary-card, .narrative-card {
+      background: var(--background-color, #1a1a2e);
+      border: 1px solid var(--border-color, #16213e);
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin: 1rem 0;
+    }
+
+    .alerts-section {
+      margin-top: 1.5rem;
+    }
+
+    .alert-item {
+      background: rgba(255, 107, 107, 0.1);
+      border-left: 4px solid var(--error-color, #ff6b6b);
+      padding: 1rem;
+      margin: 0.5rem 0;
+      border-radius: 4px;
+    }
+
+    .alert-item.warning {
+      background: rgba(255, 193, 7, 0.1);
+      border-left-color: var(--warning-color, #ffc107);
+    }
+
+    @media (max-width: 640px) {
+      .dimensions-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .dimension-card {
+        padding: 1rem;
+      }
+
+      .dimension-icon {
+        font-size: 2rem;
+      }
+    }
+  </style>
+
+  <script>
+    var currentDashboardData = null;
+
+    function loadRegenerativeDashboard() {
+      var groupId = document.getElementById('regen-group-select').value;
+      if (!groupId) {
+        showToast('Selecione um grupo', 'warning');
+        return;
+      }
+
+      var inicio = document.getElementById('regen-periodo-inicio').value;
+      var fim = document.getElementById('regen-periodo-fim').value;
+
+      document.getElementById('regen-dashboard-loading').style.display = 'block';
+      document.getElementById('regen-dashboard-content').style.display = 'none';
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          document.getElementById('regen-dashboard-loading').style.display = 'none';
+          if (response.ok) {
+            currentDashboardData = response.data;
+            renderRegenerativeDashboard(response.data);
+            document.getElementById('regen-dashboard-content').style.display = 'block';
+          } else {
+            showToast('Erro ao carregar painel: ' + response.message, 'error');
+          }
+        })
+        .withFailureHandler(function(error) {
+          document.getElementById('regen-dashboard-loading').style.display = 'none';
+          showToast('Erro: ' + error.message, 'error');
+        })
+        .apiPainelRegenerativoCompleto(groupId, { inicio: inicio, fim: fim }, getSessionToken());
+    }
+
+    function renderRegenerativeDashboard(data) {
+      // Resumo executivo
+      var summary = [];
+      if (data.moeda) summary.push('Moeda HR ativa');
+      if (data.cerrado) summary.push('Cerrado em Pé ativo');
+      if (data.solo) summary.push(data.solo.amostras_total + ' amostras de solo');
+      if (data.agua) summary.push(data.agua.circuitos_total + ' circuitos de água');
+      if (data.biodiversidade) summary.push(data.biodiversidade.safs_total + ' SAFs');
+
+      document.getElementById('regen-summary').innerHTML = 
+        '<p>' + summary.join(' • ') + '</p>';
+
+      // Renderizar cada card
+      renderMoedaCard(data.moeda);
+      renderCerradoCard(data.cerrado);
+      renderSoloCard(data.solo);
+      renderAguaCard(data.agua);
+      renderBiodiversidadeCard(data.biodiversidade);
+      renderConexoesCard(data.conexoes);
+
+      // Alertas cruzados
+      renderCrossAlerts(data.conexoes.alertas_cruzados);
+    }
+
+    function renderMoedaCard(moeda) {
+      var container = document.querySelector('#card-moeda .dimension-metrics');
+      if (!moeda) {
+        container.innerHTML = '<p class="metric-label">Módulo não ativo</p>';
+        return;
+      }
+
+      var html = '';
+      html += metricRow('Circulação', (moeda.circulacao_total_hr || 0) + ' HR');
+      html += metricRow('Transações', moeda.trocas_total || 0);
+      html += metricRow('Contas ativas', moeda.contas_ativas + '/' + moeda.contas_total);
+      container.innerHTML = html;
+    }
+
+    function renderCerradoCard(cerrado) {
+      var container = document.querySelector('#card-cerrado .dimension-metrics');
+      if (!cerrado) {
+        container.innerHTML = '<p class="metric-label">Módulo não ativo</p>';
+        return;
+      }
+
+      var html = '';
+      html += metricRow('Área em pé', (cerrado.area_em_pe_ha || 0).toFixed(2) + ' ha', 'positive');
+      html += metricRow('Carbono mantido', (cerrado.carbono_mantido_tco2e || 0).toFixed(0) + ' tCO₂e');
+      if (cerrado.area_restauracao_ha) {
+        html += metricRow('Restauração', cerrado.area_restauracao_ha.toFixed(2) + ' ha');
+      }
+      if (cerrado.direito_centavos) {
+        html += metricRow('Recompensa', 'R$ ' + (cerrado.direito_centavos / 100).toFixed(2), 'positive');
+      }
+      container.innerHTML = html;
+    }
+
+    function renderSoloCard(solo) {
+      var container = document.querySelector('#card-solo .dimension-metrics');
+      if (!solo) {
+        container.innerHTML = '<p class="metric-label">Sem dados</p>';
+        return;
+      }
+
+      var html = '';
+      html += metricRow('Amostras', solo.amostras_total);
+      if (solo.iqs_medio !== null) {
+        var classe = solo.iqs_medio >= 60 ? 'positive' : (solo.iqs_medio >= 40 ? '' : 'warning');
+        html += metricRow('IQS médio', solo.iqs_medio.toFixed(1), classe);
+        html += metricRow('Variação', solo.iqs_min.toFixed(1) + ' - ' + solo.iqs_max.toFixed(1));
+      }
+      container.innerHTML = html;
+    }
+
+    function renderAguaCard(agua) {
+      var container = document.querySelector('#card-agua .dimension-metrics');
+      if (!agua) {
+        container.innerHTML = '<p class="metric-label">Módulo não ativo</p>';
+        return;
+      }
+
+      var html = '';
+      html += metricRow('Circuitos', agua.circuitos_total);
+      var confClasse = agua.conformidade_pct >= 80 ? 'positive' : (agua.conformidade_pct >= 60 ? '' : 'warning');
+      html += metricRow('Conformidade', agua.conformidade_pct + '%', confClasse);
+      if (agua.alertas > 0) {
+        html += metricRow('Alertas', agua.alertas, 'warning');
+      }
+      container.innerHTML = html;
+    }
+
+    function renderBiodiversidadeCard(bio) {
+      var container = document.querySelector('#card-biodiversidade .dimension-metrics');
+      if (!bio) {
+        container.innerHTML = '<p class="metric-label">Sem dados</p>';
+        return;
+      }
+
+      var html = '';
+      html += metricRow('SAFs', bio.safs_total);
+      html += metricRow('Espécies nativas', bio.especies_nativas, 'positive');
+      html += metricRow('Exóticas', bio.especies_exoticas);
+      if (bio.especies_invasoras_alto_risco > 0) {
+        html += metricRow('Risco invasão', bio.especies_invasoras_alto_risco, 'warning');
+      }
+      container.innerHTML = html;
+    }
+
+    function renderConexoesCard(conexoes) {
+      var container = document.querySelector('#card-conexoes .dimension-metrics');
+      var html = '';
+      
+      var total = (conexoes.praticas_regenerativas_com_moeda || []).length +
+                  (conexoes.glebas_saf_com_carbono || []).length +
+                  (conexoes.circuitos_agua_com_solo || []).length;
+      
+      html += metricRow('Práticas HR+Conservação', (conexoes.praticas_regenerativas_com_moeda || []).length);
+      html += metricRow('SAFs+Carbono', (conexoes.glebas_saf_com_carbono || []).length);
+      html += metricRow('Água+Solo', (conexoes.circuitos_agua_com_solo || []).length);
+      html += metricRow('Total conectado', total, total > 0 ? 'positive' : '');
+      
+      container.innerHTML = html;
+    }
+
+    function renderCrossAlerts(alertas) {
+      var container = document.getElementById('cross-alerts');
+      if (!alertas || !alertas.length) {
+        container.innerHTML = '';
+        return;
+      }
+
+      var html = '<h3>⚠️ Alertas Integrados</h3>';
+      alertas.forEach(function(a) {
+        var classe = a.prioridade === 'alta' ? 'alert-item' : 'alert-item warning';
+        html += '<div class="' + classe + '">';
+        html += '<strong>' + (a.area_nome || a.area_id) + '</strong><br>';
+        html += a.mensagem;
+        html += '</div>';
+      });
+      container.innerHTML = html;
+    }
+
+    function metricRow(label, value, classe) {
+      var valueClass = classe ? 'metric-value ' + classe : 'metric-value';
+      return '<div class="metric-row">' +
+             '<span class="metric-label">' + label + ':</span>' +
+             '<span class="' + valueClass + '">' + value + '</span>' +
+             '</div>';
+    }
+
+    function generateNarrativeReport() {
+      if (!currentDashboardData) {
+        showToast('Carregue o painel primeiro', 'warning');
+        return;
+      }
+
+      var groupId = document.getElementById('regen-group-select').value;
+      var inicio = document.getElementById('regen-periodo-inicio').value;
+      var fim = document.getElementById('regen-periodo-fim').value;
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          if (response.ok) {
+            document.getElementById('narrative-text').textContent = response.data.texto;
+            showToast('Relatório gerado', 'success');
+          } else {
+            showToast('Erro: ' + response.message, 'error');
+          }
+        })
+        .withFailureHandler(function(error) {
+          showToast('Erro: ' + error.message, 'error');
+        })
+        .apiRelatorioNarrativoIntegrado(groupId, { inicio: inicio, fim: fim }, getSessionToken());
+    }
+
+    function exportForAnalysis() {
+      var groupId = document.getElementById('regen-group-select').value;
+      if (!groupId) {
+        showToast('Selecione um grupo', 'warning');
+        return;
+      }
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          if (response.ok) {
+            var dataStr = JSON.stringify(response.data, null, 2);
+            var blob = new Blob([dataStr], { type: 'application/json' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'analise_grupo_' + groupId + '_' + new Date().toISOString().slice(0, 10) + '.json';
+            a.click();
+            showToast('Dados exportados para análise', 'success');
+          } else {
+            showToast('Erro: ' + response.message, 'error');
+          }
+        })
+        .withFailureHandler(function(error) {
+          showToast('Erro: ' + error.message, 'error');
+        })
+        .apiExportarParaAnalise(groupId, getSessionToken());
+    }
+
+    function showDetailModal(dimension) {
+      // TODO: Modal com detalhes da dimensão específica
+      showToast('Detalhes de ' + dimension + ' em desenvolvimento', 'info');
+    }
+
+    // Carregar grupos ao inicializar
+    document.addEventListener('DOMContentLoaded', function() {
+      if (document.getElementById('regenerative-dashboard-view')) {
+        google.script.run
+          .withSuccessHandler(function(response) {
+            if (response.ok) {
+              var select = document.getElementById('regen-group-select');
+              select.innerHTML = '<option value="">Selecione...</option>';
+              response.data.forEach(function(g) {
+                var opt = document.createElement('option');
+                opt.value = g.id;
+                opt.textContent = g.name;
+                select.appendChild(opt);
+              });
+            }
+          })
+          .apiList('groups', {}, {}, getSessionToken());
+
+        // Definir data de hoje como fim
+        document.getElementById('regen-periodo-fim').valueAsDate = new Date();
+      }
+    });
+  </script>
+</div>

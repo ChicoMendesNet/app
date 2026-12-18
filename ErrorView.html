@@ -1,0 +1,14 @@
+<!--
+  @file ErrorView.html
+  @description Estado visual de erro recuperável.
+  @responsabilidades Mostra mensagem pública e opção de tentar novamente.
+  @integrações ErrorService/ResponseService via AppClient.
+  @dados Código e mensagem pública.
+  @segurança Não renderiza stack trace.
+  @extensão Adicionar suporte a erros de validação por campo.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="error-view" data-view class="panel hidden"><h2>Ocorreu um problema</h2><p id="error-message" class="error"></p><button type="button" class="btn btn-primary" data-action="retry">Tentar novamente</button></section>

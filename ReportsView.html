@@ -1,0 +1,124 @@
+<!--
+  @file ReportsView.html
+  @description Seleção de relatórios e exportações.
+  @responsabilidades Solicita diagnóstico de parcela/amostra, CSV e relatório agregado.
+  @integrações ReportService, ExportService.
+  @dados DTOs de relatório e blobs.
+  @segurança Verifica permissão antes de gerar.
+  @extensão Adicionar PDF/Docs.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="reports-view" data-view class="panel hidden" data-entity="reports">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">assessment</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Central de Relatórios e Exportações</h1>
+        <p class="section-header__subtitle">Diagnósticos técnicos, compilações agronômicas e exportação de dados para a comunidade</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card form-grid" style="margin-bottom:var(--space-4)">
+    <div class="form-group">
+      <label class="form-label" for="report-property">Propriedade (diagnóstico de fertilidade)</label>
+      <select id="report-property" class="form-control" data-ref="properties"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="export-entity">Tabela para exportar (CSV)</label>
+      <select id="export-entity" class="form-control">
+        <option value="properties">Propriedades</option>
+        <option value="plots">Talhões/Parcelas</option>
+        <option value="agroforestry_systems">Sistemas agroflorestais</option>
+        <option value="soil_samples">Amostras de solo</option>
+        <option value="chemical_analyses">Análises químicas</option>
+        <option value="physical_analyses">Análises físicas</option>
+        <option value="biological_analyses">Análises biológicas</option>
+        <option value="visual_assessments">Avaliações visuais</option>
+        <option value="management_practices">Práticas de manejo</option>
+        <option value="fire_events">Eventos de fogo</option>
+        <option value="recommendations">Recomendações</option>
+        <option value="harvest_records">Colheitas</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--space-4)">
+    <div class="card card-elevated flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-3 mb-3">
+          <div class="stat-card__icon" style="background:var(--brand-50);color:var(--brand)">
+            <i class="material-icons">science</i>
+          </div>
+          <div>
+            <h3 style="font-size:var(--text-base);font-weight:var(--font-bold)">Diagnóstico de Fertilidade</h3>
+            <span class="text-xs text-muted">Química, Física e Biológica</span>
+          </div>
+        </div>
+        <p class="text-sm text-muted">Relatório consolidado de fertilidade do solo, balanço de bases, matéria orgânica e BioAS por talhão.</p>
+      </div>
+      <button class="btn btn-primary btn-sm w-full mt-4" data-action="generate-report" data-report-type="fertility">
+        <i class="material-icons" style="font-size:16px">download</i> Gerar Relatório
+      </button>
+    </div>
+
+    <div class="card card-elevated flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-3 mb-3">
+          <div class="stat-card__icon" style="background:var(--brand-50);color:var(--brand)">
+            <i class="material-icons">eco</i>
+          </div>
+          <div>
+            <h3 style="font-size:var(--text-base);font-weight:var(--font-bold)">Inventário de SAFs</h3>
+            <span class="text-xs text-muted">Estratificação e Biodiversidade</span>
+          </div>
+        </div>
+        <p class="text-sm text-muted">Lista de arranjos agroflorestais, catálogo de espécies consorciadas e funções ecossistêmicas.</p>
+      </div>
+      <button class="btn btn-primary btn-sm w-full mt-4" data-action="generate-report" data-report-type="saf_inventory">
+        <i class="material-icons" style="font-size:16px">download</i> Gerar Relatório
+      </button>
+    </div>
+
+    <div class="card card-elevated flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-3 mb-3">
+          <div class="stat-card__icon" style="background:var(--danger-50);color:var(--danger)">
+            <i class="material-icons">local_fire_department</i>
+          </div>
+          <div>
+            <h3 style="font-size:var(--text-base);font-weight:var(--font-bold)">Impacto de Fogo e MIF</h3>
+            <span class="text-xs text-muted">Severidade e Recuperação</span>
+          </div>
+        </div>
+        <p class="text-sm text-muted">Histórico de eventos de fogo, áreas atingidas, severidade e monitoramento da recuperação do solo.</p>
+      </div>
+      <button class="btn btn-secondary btn-sm w-full mt-4" data-action="generate-report" data-report-type="fire_impact">
+        <i class="material-icons" style="font-size:16px">download</i> Gerar Relatório
+      </button>
+    </div>
+
+    <div class="card card-elevated flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-3 mb-3">
+          <div class="stat-card__icon" style="background:var(--info-50);color:var(--info)">
+            <i class="material-icons">table_view</i>
+          </div>
+          <div>
+            <h3 style="font-size:var(--text-base);font-weight:var(--font-bold)">Exportação Completa (CSV)</h3>
+            <span class="text-xs text-muted">Dados Tabulares Brutos</span>
+          </div>
+        </div>
+        <p class="text-sm text-muted">Download da tabela escolhida acima em CSV (todas as páginas, só os registros que seu perfil pode ver).</p>
+      </div>
+      <button class="btn btn-secondary btn-sm w-full mt-4" data-action="export-csv">
+        <i class="material-icons" style="font-size:16px">file_download</i> Exportar Dados
+      </button>
+    </div>
+  </div>
+</section>

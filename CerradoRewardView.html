@@ -1,0 +1,211 @@
+<!--
+  @file CerradoRewardView.html
+  @description Apurações de recompensa do Cerrado em Pé: o que a família ou o grupo tem a receber, em que passo está, e o passo seguinte de quem pode dá-lo.
+  @responsabilidades Listar as apurações visíveis, com valores em R$, memória de cálculo em português e o hash completo; conferir, aprovar e registrar pagamento.
+  @integrations AppClient (route-changed, SoilApp.callServer e toast), apiCerradoMinhasApuracoes (devolve acoes: os passos que o usuário pode dar), apiCerradoConferir, apiCerradoAprovar, apiCerradoRegistrarPagamento.
+  @security Quem pode agir vem do servidor (campo acoes), que continua conferindo parte, função e quatro olhos na hora. Conferir e aprovar assinam o content_hash EXIBIDO (completo, na tela e na confirmação). Sem innerHTML com dado do servidor. Sem ciano.
+-->
+<section id="cerrado-reward-view" data-view class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon" ><i class="material-icons">paid</i></div>
+      <div>
+        <h1 class="section-header__title">Apurações</h1>
+        <p class="section-header__subtitle">Recompensa por conservação e restauração</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="cerrado-reward-atualizar">Atualizar</button>
+    </div>
+  </div>
+
+  <div id="cerrado-reward-aviso" class="alert-banner hidden" role="status"></div>
+  <div id="cerrado-reward-content" class="card">
+    <h2>Apurações</h2>
+    <div id="cerrado-reward-lista"></div>
+  </div>
+</section>
+
+<script>
+(function() {
+  var $ = function(id) { return document.getElementById(id); };
+  var iniciada = false;
+  var STATUS = {
+    apurada: 'Apurada, aguardando conferência', conferida: 'Conferida, aguardando o Conselho', aprovada: 'Aprovada, aguardando pagamento',
+    paga: 'Paga', retida: 'Retida', contestada: 'Contestada', estornada: 'Estornada'
+  };
+
+  function reais(centavos) {
+    if (centavos === '' || centavos === null || centavos === undefined) return '—';
+    return 'R$ ' + (Number(centavos) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function aviso(msg, tipo) {
+    var el = $('cerrado-reward-aviso');
+    el.textContent = msg;
+    el.className = 'alert-banner alert-banner-' + tipo;
+  }
+
+  function toast(msg, tipo) {
+    if (window.SoilApp && window.SoilApp.toast) window.SoilApp.toast(msg, tipo);
+  }
+
+  function callServer(name, args, opts) {
+    return window.SoilApp ? window.SoilApp.callServer(name, args, opts) : Promise.reject(new Error('App não inicializado'));
+  }
+
+  function linha(rotulo, valor) {
+    var p = document.createElement('p');
+    p.style.margin = '0.25rem 0';
+    var r = document.createElement('strong');
+    r.textContent = rotulo + ': ';
+    p.appendChild(r);
+    p.appendChild(document.createTextNode(valor));
+    return p;
+  }
+
+  function botao(texto, aoClicar) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-primary btn-sm';
+    b.style.minHeight = '44px';
+    b.textContent = texto;
+    b.addEventListener('click', aoClicar);
+    return b;
+  }
+
+  // Chamada que muda estado: mostra o resultado em toast e recarrega a lista.
+  function agir(nome, args, sucesso, falha) {
+    callServer(nome, args, { quiet: true, silent: true })
+      .then(function() { toast(sucesso, 'success'); carregar(); })
+      .catch(function(e) { aviso(falha + ': ' + ((e && e.message) || ''), 'danger'); });
+  }
+
+  // Conferir e aprovar assinam o hash. A confirmação mostra o hash COMPLETO, o mesmo que é enviado.
+  function assinar(a, verbo, endpoint, sucesso) {
+    var msg = verbo + ' a apuração do período ' + a.period + '?\n\nDireito: ' + reais(a.direito_centavos) + '\nA pagar agora: ' + reais(a.parcela_centavos) +
+      '\n\nAo confirmar, você assina este hash:\n' + a.content_hash;
+    if (!confirm(msg)) return;
+    agir(endpoint, [a.id, a.content_hash], sucesso, 'Erro ao ' + verbo.toLowerCase());
+  }
+
+  function pagar(a) {
+    var ref = prompt('Registrar o pagamento de ' + reais(a.parcela_centavos) + ' (a parcela da apuração).\n\nInforme o número do comprovante:');
+    if (!ref || !ref.trim()) return;
+    agir('apiCerradoRegistrarPagamento', [a.id, { payment_ref: ref.trim(), value_centavos: Number(a.parcela_centavos), paid_at: new Date().toISOString().slice(0, 10) }],
+      'Pagamento registrado.', 'Erro ao registrar o pagamento');
+  }
+
+  function contestar(a) {
+    var motivo = prompt('Contestar a apuração do período ' + a.period + '.\n\nPor que essa apuração está incorreta? (mínimo 10 caracteres)');
+    if (!motivo || motivo.trim().length < 10) {
+      toast('A contestação precisa de um motivo com pelo menos 10 caracteres.', 'warning');
+      return;
+    }
+    if (!confirm('Ao contestar, a apuração fica retida até decisão do Conselho.\n\nConfirma a contestação?')) return;
+    agir('apiCerradoContestarApuracao', [a.id, motivo.trim()],
+      'Contestação registrada. A apuração ficará retida até decisão do Conselho.', 'Erro ao contestar');
+  }
+
+  function repassarReserva(a) {
+    if (!a.reserva_liberada_centavos || Number(a.reserva_liberada_centavos) <= 0) {
+      toast('Não há reserva liberada para repassar nesta apuração.', 'warning');
+      return;
+    }
+    var msg = 'Repassar a reserva liberada: ' + reais(a.reserva_liberada_centavos) + '\n\n' +
+      'Esse valor foi retido durante o programa e agora está liberado para pagamento.\n\n' +
+      'Informe o número do comprovante:';
+    var ref = prompt(msg);
+    if (!ref || !ref.trim()) return;
+    
+    var dados = {
+      payment_ref: ref.trim(),
+      value_centavos: Number(a.reserva_liberada_centavos),
+      paid_at: new Date().toISOString().slice(0, 10)
+    };
+    
+    agir('apiCerradoRegistrarPagamentoReserva', [a.id, dados],
+      'Repasse da reserva registrado.', 'Erro ao registrar o repasse');
+  }
+
+  function desenhar(apuracoes) {
+    var lista = $('cerrado-reward-lista');
+    lista.textContent = '';
+    if (!apuracoes.length) {
+      var vazio = document.createElement('p');
+      vazio.textContent = 'Nenhuma apuração ainda.';
+      lista.appendChild(vazio);
+      return;
+    }
+    apuracoes.forEach(function(a) {
+      var cartao = document.createElement('div');
+      cartao.className = 'card';
+      cartao.style.cssText = 'background:var(--surface);border:1px solid var(--border);margin-bottom:1rem';
+
+      var titulo = document.createElement('h3');
+      titulo.style.color = 'var(--brand)';
+      titulo.textContent = 'Período ' + a.period + ' · ' + (STATUS[a.status] || a.status);
+      cartao.appendChild(titulo);
+
+      if (a.status === 'retida') {
+        cartao.appendChild(linha('Motivo', a.hold_reason || 'sem motivo informado'));
+      } else {
+        cartao.appendChild(linha('Direito', reais(a.direito_centavos)));
+        cartao.appendChild(linha('A pagar agora', reais(a.parcela_centavos)));
+        cartao.appendChild(linha('Reserva de permanência', reais(a.reserva_centavos)));
+      }
+
+      // Memória de cálculo: o texto que o servidor escreveu em português
+      if (a.explicacao) {
+        var detalhes = document.createElement('details');
+        detalhes.style.cssText = 'margin-top:0.75rem;color:var(--muted);font-size:0.9rem';
+        var resumo = document.createElement('summary');
+        resumo.style.cursor = 'pointer';
+        resumo.textContent = 'Ver memória de cálculo';
+        detalhes.appendChild(resumo);
+        var texto = document.createElement('p');
+        texto.textContent = a.explicacao;
+        detalhes.appendChild(texto);
+        cartao.appendChild(detalhes);
+      }
+
+      // O hash inteiro, para quem confere e aprova ler o que está assinando
+      if (a.content_hash) {
+        var hash = document.createElement('p');
+        hash.style.cssText = 'margin-top:0.5rem;font-family:monospace;font-size:0.75rem;color:var(--muted);word-break:break-all';
+        hash.textContent = 'Hash: ' + a.content_hash;
+        cartao.appendChild(hash);
+      }
+
+      // Só os passos que ESTE usuário pode dar agora (o servidor decide)
+      var acoes = a.acoes || [];
+      if (acoes.length) {
+        var barra = document.createElement('div');
+        barra.style.cssText = 'margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap';
+        if (acoes.indexOf('conferir') !== -1) barra.appendChild(botao('Conferir', function() { assinar(a, 'Conferir', 'apiCerradoConferir', 'Apuração conferida.'); }));
+        if (acoes.indexOf('aprovar') !== -1) barra.appendChild(botao('Aprovar', function() { assinar(a, 'Aprovar', 'apiCerradoAprovar', 'Apuração aprovada.'); }));
+        if (acoes.indexOf('pagar') !== -1) barra.appendChild(botao('Registrar pagamento', function() { pagar(a); }));
+        if (acoes.indexOf('contestar') !== -1) barra.appendChild(botao('Contestar', function() { contestar(a); }));
+        if (acoes.indexOf('repasse_reserva') !== -1) barra.appendChild(botao('Repassar reserva', function() { repassarReserva(a); }));
+        cartao.appendChild(barra);
+      }
+
+      lista.appendChild(cartao);
+    });
+  }
+
+  function carregar() {
+    $('cerrado-reward-aviso').className = 'alert-banner hidden';
+    callServer('apiCerradoMinhasApuracoes', [{}], { quiet: true, silent: true })
+      .then(function(r) { desenhar((r && r.data && r.data.apuracoes) || []); })
+      .catch(function(e) { aviso((e && e.message) || 'Erro ao carregar as apurações.', 'danger'); });
+  }
+
+  // A tela escuta o evento que o AppClient dispara a cada troca de rota; o botão é ligado uma vez só.
+  document.addEventListener('route-changed', function(e) {
+    if (!e || e.detail !== 'cerrado-recompensa') return;
+    if (!iniciada) { iniciada = true; $('cerrado-reward-atualizar').addEventListener('click', carregar); }
+    carregar();
+  });
+})();
+</script>

@@ -1,0 +1,64 @@
+<!--
+  @file DashboardCards.html
+  @description Cartões de KPI do painel.
+  @responsabilidades Mostra contadores rápidos alimentados pelo snapshot.
+  @integrações DashboardService e AppClient evento dashboard-loaded.
+  @dados properties, plots, samples, visualAssessments, fireEvents, recommendations.
+  @segurança Sem identificadores pessoais.
+  @extensão Adicionar IQV médio e alertas de degradação.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<div class="card-grid">
+
+  <div class="stat-card" data-tooltip="Número de propriedades rurais cadastradas no sistema" data-tooltip-wrap>
+    <div class="stat-card__icon" style="background:var(--color-brand-light,#e8f5e9);color:var(--color-brand,#2e7d32)">
+      <i class="material-icons">park</i>
+    </div>
+    <strong class="stat-card__value" data-kpi="properties">–</strong>
+    <span class="stat-card__label">Propriedades</span>
+  </div>
+
+  <div class="stat-card" data-tooltip="Total de talhões ou parcelas de monitoramento cadastradas" data-tooltip-wrap>
+    <div class="stat-card__icon" style="background:var(--color-brand-light,#e8f5e9);color:var(--color-brand,#2e7d32)">
+      <i class="material-icons">landscape</i>
+    </div>
+    <strong class="stat-card__value" data-kpi="plots">–</strong>
+    <span class="stat-card__label">Talhões/Parcelas</span>
+  </div>
+
+  <div class="stat-card" data-tooltip="Total de amostras de solo coletadas para análise laboratorial" data-tooltip-wrap>
+    <div class="stat-card__icon" style="background:var(--color-brand-light,#e8f5e9);color:var(--color-brand,#2e7d32)">
+      <i class="material-icons">science</i>
+    </div>
+    <strong class="stat-card__value" data-kpi="samples">–</strong>
+    <span class="stat-card__label">Amostras</span>
+  </div>
+
+  <div class="stat-card" data-tooltip="Avaliações participativas de qualidade do solo (protocolo IQV)" data-tooltip-wrap>
+    <div class="stat-card__icon" style="background:var(--color-brand-light,#e8f5e9);color:var(--color-brand,#2e7d32)">
+      <i class="material-icons">visibility</i>
+    </div>
+    <strong class="stat-card__value" data-kpi="visualAssessments">–</strong>
+    <span class="stat-card__label">Avaliações visuais</span>
+  </div>
+
+  <div class="stat-card" data-tooltip="Registros de incêndios e queimadas nas áreas monitoradas" data-tooltip-wrap>
+    <div class="stat-card__icon" style="background:var(--color-danger-light,#fdecea);color:var(--color-danger,#c62828)">
+      <i class="material-icons">local_fire_department</i>
+    </div>
+    <strong class="stat-card__value" data-kpi="fireEvents">–</strong>
+    <span class="stat-card__label">Eventos de fogo</span>
+  </div>
+
+  <div class="stat-card" data-tooltip="Recomendações de manejo pendentes de implementação" data-tooltip-wrap>
+    <div class="stat-card__icon" style="background:var(--color-accent-light,#fff8e1);color:var(--color-accent,#f9a825)">
+      <i class="material-icons">lightbulb</i>
+    </div>
+    <strong class="stat-card__value" data-kpi="recommendations">–</strong>
+    <span class="stat-card__label">Recomendações abertas</span>
+  </div>
+
+</div>

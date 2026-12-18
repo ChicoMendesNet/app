@@ -1,0 +1,121 @@
+<!--
+  @file CurrencyImpactView.html
+  @description Painel de impacto da moeda social HR: litros de água reaproveitados, comida produzida, resíduos transformados e horas circuladas.
+  @responsabilidades Mostra o que a moeda sustentou (água, solo, comida), como circula (HR por mês e por categoria) e a saúde do livro-razão
+    (soma dos saldos, cadeia de hashes, selo). PRODUTOR vê só contagens do próprio grupo; o Conselho vê também as listas.
+  @integrações CurrencyViewKit (MoedaKit), AppClient (rota moeda-painel), apiMoedaPainelImpacto, apiMoedaSelo.
+  @dados Resumo agregado do grupo (CurrencyImpactService). Sem CPF, sem telefone, sem nomes fora do Conselho.
+  @segurança Só textContent. Gráficos em SVG neon sobre #05060f, sem nenhuma cor ciana.
+  @extensão Filtro por período e comparação entre grupos (só ADMIN).
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="moeda-painel-view" data-view class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon"><i class="material-icons">insights</i></div>
+      <div>
+        <h1 class="section-header__title">Impacto da moeda</h1>
+        <p class="section-header__subtitle">Que tipo de vida o sistema sustentou: água poupada, solo alimentado, comida produzida, horas que circularam.</p>
+      </div>
+    </div>
+    <div class="section-header__actions"><button type="button" class="btn btn-secondary btn-sm" id="moeda-painel-atualizar">Atualizar</button></div>
+  </div>
+
+  <div id="moeda-painel-aviso" class="moeda-aviso hidden" role="status"></div>
+
+  <div class="form-grid" style="margin-bottom:var(--space-4)">
+    <div class="moeda-campo"><label for="moeda-painel-inicio">De</label><input id="moeda-painel-inicio" type="date"></div>
+    <div class="moeda-campo"><label for="moeda-painel-fim">Até</label><input id="moeda-painel-fim" type="date"></div>
+  </div>
+
+  <h2>O que a rede sustentou</h2>
+  <div id="moeda-painel-impacto" class="card-grid"></div>
+
+  <h2>Como a moeda circula</h2>
+  <div id="moeda-painel-circulacao" class="card-grid"></div>
+  <div id="moeda-painel-graf-mes" class="moeda-neon"></div>
+  <div id="moeda-painel-graf-cat" class="moeda-neon" style="margin-top:var(--space-3)"></div>
+  <div id="moeda-painel-listas"></div>
+
+  <h2>Saúde da moeda</h2>
+  <div id="moeda-painel-saude" class="moeda-cartao"></div>
+</section>
+
+<script>
+(function() {
+  var K = window.MoedaKit;
+  var $ = function(id) { return document.getElementById(id); };
+
+  var ROTULOS = {
+    litros_reaproveitados: ['Litros reaproveitados (pontual)', 'L', 0],
+    litros_reaproveitados_mes: ['Litros por mês em sistemas instalados', 'L/mês', 0],
+    kg_produzidos: ['Alimento produzido em SAF', 'kg', 1],
+    arvores_plantadas: ['Árvores plantadas', '', 0],
+    m2_solo_recuperado: ['Solo recuperado', 'm²', 0],
+    kg_residuos_transformados: ['Resíduos transformados em composto', 'kg', 1],
+    horas_formacao: ['Horas de formação', 'h', 1]
+  };
+  var CATEGORIAS = {
+    producao_agroflorestal: 'Produção agroflorestal', implantacao_saf: 'Implantação de SAF', manejo_recuperacao: 'Manejo e recuperação',
+    saneamento_ecologico: 'Saneamento ecológico', reuso_agua: 'Reúso de água', manutencao_preventiva: 'Manutenção preventiva',
+    educacao_organizacao: 'Educação e organização', outros: 'Outros'
+  };
+
+  function cartao(valor, rotulo) {
+    return K.el('div', { cls: 'stat-card' }, [K.el('strong', { cls: 'stat-card__value', text: valor }), K.el('span', { cls: 'stat-card__label', text: rotulo })]);
+  }
+
+  function desenha(p) {
+    var imp = K.limpa($('moeda-painel-impacto'));
+    Object.keys(ROTULOS).forEach(function(chave) {
+      var r = ROTULOS[chave];
+      imp.appendChild(cartao(K.fmt(p.impacto[chave] || 0, r[2]) + (r[1] ? ' ' + r[1] : ''), r[0]));
+    });
+    var c = p.circulacao;
+    var circ = K.limpa($('moeda-painel-circulacao'));
+    circ.appendChild(cartao(K.fmt(c.hr_circuladas) + ' HR', 'Horas regenerativas circuladas'));
+    circ.appendChild(cartao(String(c.trocas), 'Trocas'));
+    circ.appendChild(cartao(String(c.contas_ativas), 'Contas ativas'));
+    circ.appendChild(cartao(String(c.contas_paradas), 'Contas paradas (sem troca há muito tempo)'));
+    circ.appendChild(cartao(String(c.contas_perto_do_limite), 'Contas perto do limite'));
+    circ.appendChild(cartao(K.fmt(c.saldo_fundo_comum_hr) + ' HR', 'Saldo do Fundo Comum'));
+    K.barChart($('moeda-painel-graf-mes'), 'HR circuladas por mês', c.por_mes.map(function(m) { return { label: m.mes, value: m.hr }; }), 'HR');
+    K.barChart($('moeda-painel-graf-cat'), 'HR circuladas por categoria', c.por_categoria.map(function(m) { return { label: CATEGORIAS[m.categoria] || m.categoria, value: m.hr }; }), 'HR');
+
+    var listas = K.limpa($('moeda-painel-listas'));
+    if (p.pode_ver_listas) {
+      var paradas = c.lista_paradas || [];
+      var perto = c.lista_perto_do_limite || [];
+      if (paradas.length) listas.appendChild(K.el('div', { cls: 'moeda-cartao' }, [K.el('h3', { text: 'Contas paradas' }), K.el('p', { text: paradas.map(function(x) { return x.label; }).join(', ') })]));
+      if (perto.length) listas.appendChild(K.el('div', { cls: 'moeda-cartao' }, [K.el('h3', { text: 'Perto do limite' }),
+        K.el('p', { text: perto.map(function(x) { return x.label + ' (' + K.fmt(x.saldo_hr) + ' de limite ' + K.fmt(x.limite_hr) + ')'; }).join('; ') })]));
+    }
+
+    var s = p.saude;
+    var saude = K.limpa($('moeda-painel-saude'));
+    saude.appendChild(K.el('div', { cls: 'moeda-linha' }, [
+      K.distintivo(s.invariante.ok ? 'Soma dos saldos: zero' : 'Soma dos saldos fora de zero: ' + K.fmt(s.invariante.soma_hr), s.invariante.ok ? 'success' : 'danger'),
+      K.distintivo(s.cadeia.ok ? 'Livro-razão íntegro (' + s.cadeia.total + ' lançamentos)' : 'Livro-razão quebrado no lançamento ' + s.cadeia.primeiro_seq_quebrado, s.cadeia.ok ? 'success' : 'danger')
+    ]));
+    saude.appendChild(K.el('p', { cls: 'moeda-ajuda', text: 'Selo do livro-razão: lançamento ' + s.selo.seq + ', código ' + s.selo.hash + '. Anote na ata: qualquer membro pode conferir depois.' }));
+  }
+
+  function carrega() {
+    var f = {};
+    if ($('moeda-painel-inicio').value) f.inicio = $('moeda-painel-inicio').value;
+    if ($('moeda-painel-fim').value) f.fim = $('moeda-painel-fim').value + 'T23:59:59.999Z';
+    K.aviso($('moeda-painel-aviso'), '');
+    K.call('apiMoedaPainelImpacto', [f]).then(desenha).catch(function(e) {
+      K.aviso($('moeda-painel-aviso'), (e && e.message) || 'Não foi possível carregar o painel.', 'warning');
+    });
+  }
+
+  $('moeda-painel-atualizar').addEventListener('click', carrega);
+  $('moeda-painel-inicio').addEventListener('change', carrega);
+  $('moeda-painel-fim').addEventListener('change', carrega);
+  K.onRoute('moeda-painel', carrega);
+})();
+</script>

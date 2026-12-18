@@ -1,0 +1,19 @@
+<!--
+  @file Toast.html
+  @description Notificações breves de sucesso, aviso e erro.
+  @responsabilidades Feedback não bloqueante para CRUD e navegação.
+  @integrações AppClient.
+  @dados Mensagem temporária.
+  @segurança Não é usado para confirmação de operações irreversíveis.
+  @extensão Adicionar fila de notificações acessível.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true">
+  <span class="toast__icon" aria-hidden="true"></span>
+  <div class="toast__body">
+    <p class="toast__message"></p>
+  </div>
+</div>

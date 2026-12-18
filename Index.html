@@ -1,0 +1,36 @@
+<!--
+  @file Index.html
+  @description Documento raiz do web app.
+  @responsabilidades Carrega CSS, shell, navegação e cliente RPC.
+  @integrações HtmlTemplateService inclui AppStyles, AppShell e AppClient.
+  @dados Contexto de bootstrap enviado pelo doGet.
+  @segurança Ponto de entrada sem acesso direto a dados.
+  @extensão Adicionar meta tags, CSP e acessibilidade final.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f6b45">
+  <meta name="description" content="ChicoMendesNet — Gestão comunitária agroflorestal do Cerrado">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <?!= include_('AppStyles'); ?>
+</head>
+<body>
+  <?!= include_('AppShell'); ?>
+  <?!= include_('AppClient'); ?>
+</body>
+</html>

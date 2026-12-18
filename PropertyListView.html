@@ -1,0 +1,100 @@
+<!--
+  @file PropertyListView.html
+  @description Lista de propriedades rurais.
+  @responsabilidades Pesquisa e pagina Properties.
+  @integrações PropertyRepository/PropertyService via QueryService.
+  @dados Properties.
+  @segurança Escopo por usuário/propriedade.
+  @extensão Adicionar mapa e importação CAR.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="property-list-view" data-view="property-list-view" class="hidden" data-entity="property">
+
+  <!-- Cabeçalho da seção -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">park</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Propriedades Rurais</h1>
+        <p class="section-header__subtitle">Gestão das propriedades e assentamentos cadastrados</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary" data-action="new-record" data-entity="properties" data-tooltip="Cadastrar nova propriedade rural" aria-label="Adicionar propriedade">
+        <i class="material-icons btn-icon-lg">add</i>
+        Adicionar Propriedade
+      </button>
+    </div>
+  </div>
+
+  <!-- Barra de filtros e ações -->
+  <div class="action-toolbar">
+    <div class="flex items-center gap-3 flex-1">
+      <div class="filter-search-wrap flex items-center gap-2">
+        <i class="material-icons text-muted btn-icon-lg">search</i>
+        <input
+          name="search"
+          data-filter
+          type="search"
+          placeholder="Buscar por nome, município…"
+          class="filter-search-input"
+          aria-label="Pesquisar propriedades"
+        />
+      </div>
+    </div>
+    <div class="action-toolbar__actions">
+      <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="properties" data-tooltip="Atualizar lista" aria-label="Atualizar lista">
+        <i class="material-icons btn-icon-md">refresh</i>
+        Atualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- Tabela de dados -->
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th class="sortable">Nome</th>
+          <th>Município</th>
+          <th>Área (ha)</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row>
+          <td colspan="6">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon">
+                <i class="material-icons">park</i>
+              </div>
+              <p class="empty-state__title">Nenhuma propriedade cadastrada</p>
+              <p class="empty-state__desc">
+                As propriedades são o ponto de partida do sistema. Cadastre a primeira propriedade rural 
+                para começar a registrar parcelas, amostras de solo e avaliações.
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="properties">
+                  <i class="material-icons btn-icon-lg">add</i>
+                  Cadastrar Primeira Propriedade
+                </button>
+                <button class="btn btn-ghost btn-sm empty-state__secondary-action" data-route="help">
+                  <i class="material-icons" style="font-size:16px">help_outline</i>
+                  Ver Guia de Início
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>

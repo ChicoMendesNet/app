@@ -1,0 +1,68 @@
+<!--
+  @file LoadingView.html
+  @description Estado visual de carregamento.
+  @responsabilidades Evita ações repetidas durante chamadas RPC e cálculos.
+  @integrações AppClient.
+  @dados Mensagem de estado.
+  @segurança Não contém dados.
+  @extensão Adicionar skeletons por vista.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<style>
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 9998;
+    display: flex;
+    place-items: center;
+    justify-content: center;
+  }
+
+  .loading-card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 2rem 2.5rem;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+  }
+
+  .loading-spinner {
+    width: 48px;
+    height: 48px;
+    border: 4px solid #e5e7eb;
+    border-top-color: #2f6b45;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .loading-text {
+    font-weight: 600;
+    color: var(--ink);
+    margin-top: 1rem;
+    margin-bottom: 0;
+  }
+
+  .loading-subtext {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 0.35rem;
+    margin-bottom: 0;
+  }
+</style>
+
+<section id="loading-view" data-view class="loading-overlay hidden" aria-live="polite" aria-busy="true" role="status">
+  <div class="loading-card">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <p class="loading-text">Carregando…</p>
+    <p class="loading-subtext">Consultando a base de dados.</p>
+  </div>
+</section>

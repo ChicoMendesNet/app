@@ -1,0 +1,171 @@
+<!--
+  @file SpeciesCatalogView.html
+  @description Catálogo de espécies e funções.
+  @responsabilidades Consulta espécies arbóreas, leguminosas e classe de inflamabilidade.
+  @integrações SpeciesRepository, AgroforestryService.
+  @dados Species.
+  @segurança Catálogo público, escrita restrita.
+  @extensão Adicionar imagens e referências.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="speciescatalog-view" data-view class="panel hidden" data-entity="speciescatalog">
+
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">local_florist</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Catálogo de Espécies</h1>
+        <p class="section-header__subtitle">Árvores, arbustos, herbáceas e culturas dos SAFs do Cerrado</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary" data-action="new-record" data-entity="species" data-tooltip="Adicionar nova espécie ao catálogo" aria-label="Adicionar espécie">
+        <i class="material-icons" style="font-size:18px">add</i>
+        Adicionar Espécie
+      </button>
+    </div>
+  </div>
+
+  <div class="action-toolbar">
+    <div class="action-toolbar__search">
+      <span class="material-icons">search</span>
+      <input
+        class="form-control"
+        type="search"
+        name="search"
+        data-filter
+        placeholder="Buscar por nome científico, popular ou função…"
+        aria-label="Buscar espécies"
+      >
+    </div>
+  </div>
+
+  <div class="chip-filters" role="group" aria-label="Filtrar por categoria">
+    <button class="chip chip--active" data-filter-chip="all">Todos</button>
+    <button class="chip" data-filter-chip="nativas">Nativas</button>
+    <button class="chip" data-filter-chip="exoticas">Exóticas</button>
+    <button class="chip" data-filter-chip="frutiferas">Frutíferas</button>
+    <button class="chip" data-filter-chip="madeireiras">Madeireiras</button>
+    <button class="chip" data-filter-chip="adubadeiras">Adubadeiras</button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>Nome popular</th>
+          <th>Nome científico</th>
+          <th>Família</th>
+          <th>Estrato</th>
+          <th>Função</th>
+          <th>Origem</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row class="empty-state-row">
+          <td colspan="7">
+            <div class="empty-state">
+              <div class="empty-state__icon">
+                <i class="material-icons">local_florist</i>
+              </div>
+              <p class="empty-state__title">Nenhuma espécie catalogada</p>
+              <p class="empty-state__desc">
+                O catálogo registra espécies nativas e exóticas usadas em SAFs: função ecológica 
+                (cobertura, fixação de N, produção), estrato (emergente, dossel, sub-bosque), fenologia.
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="species">
+                  <i class="material-icons" style="font-size:18px">add</i>
+                  Cadastrar Primeira Espécie
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Normalise text: remove diacritics, lower-case, trim.
+  function norm(s) {
+    return String(s || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().trim();
+  }
+
+  // Map chip value -> set of normalised strings to match against row text.
+  var CHIP_MATCH = {
+    all:        null,           // show everything
+    nativas:    ['nativa', 'nativas'],
+    exoticas:   ['exotica', 'exoticas', 'exótica', 'exóticas'],
+    frutiferas: ['frutifera', 'frutiferas', 'frut'],
+    madeireiras:['madeireira', 'madeireiras'],
+    adubadeiras:['adubadeira', 'adubadeiras', 'adubacao', 'adubação']
+  };
+
+  var activeChip = 'all';
+
+  function applyFilter(tbody) {
+    if (!tbody) return;
+    var terms = CHIP_MATCH[activeChip];
+    var rows = tbody.querySelectorAll('tr:not([data-empty-row]):not([data-list-more])');
+    rows.forEach(function (tr) {
+      if (!terms) { tr.style.display = ''; return; }
+      var text = norm(tr.textContent);
+      var match = terms.some(function (t) { return text.indexOf(norm(t)) !== -1; });
+      tr.style.display = match ? '' : 'none';
+    });
+  }
+
+  function getListBody() {
+    var section = document.getElementById('speciescatalog-view');
+    return section ? section.querySelector('[data-list-body]') : null;
+  }
+
+  function initChipFilters() {
+    var section = document.getElementById('speciescatalog-view');
+    if (!section) return;
+
+    // Wire chip clicks.
+    section.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-filter-chip]');
+      if (!chip) return;
+      activeChip = chip.getAttribute('data-filter-chip') || 'all';
+
+      // Update chip--active class.
+      section.querySelectorAll('[data-filter-chip]').forEach(function (c) {
+        c.classList.toggle('chip--active', c === chip);
+      });
+
+      applyFilter(getListBody());
+    });
+
+    // Re-apply filter whenever the list body is mutated (loadList re-renders rows).
+    var tbody = getListBody();
+    if (tbody && window.MutationObserver) {
+      var observer = new MutationObserver(function () {
+        applyFilter(getListBody());
+      });
+      observer.observe(tbody, { childList: true });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initChipFilters);
+  } else {
+    initChipFilters();
+  }
+})();
+</script>
+
+</section>

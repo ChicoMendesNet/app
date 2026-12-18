@@ -1,0 +1,31 @@
+<!--
+  @file Modal.html
+  @description Contentor de modal reutilizável.
+  @responsabilidades Mostra resultados de cálculos e relatórios (IQV, relatório de amostra/talhão, relatórios gerais)
+    sem trocar de tela.
+  @integrações AppClient (showModal/closeModal), ConfirmDialog (mesmo estilo de fundo).
+  @dados Título e conteúdo HTML já escapado pelo cliente.
+  @segurança O conteúdo vem de AppClient.renderValue, que escapa todos os valores.
+  @extensão Adicionar focus trap acessível.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<style>
+  .modal-card--wide { max-width: 760px; text-align: left; max-height: 85vh; overflow: auto; position: relative; }
+  .modal-close { position: absolute; top: 12px; right: 12px; }
+  .result-dl { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 4px 16px; margin: 0; }
+  .result-dl dt { font-weight: var(--font-semibold, 600); color: var(--muted); }
+  .result-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .result-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm, .875rem); }
+  .result-table th, .result-table td { border-bottom: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+  .result-scroll { overflow-x: auto; }
+</style>
+<div id="modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-card modal-card--wide">
+    <button type="button" class="btn btn-sm btn-secondary modal-close" data-action="close-modal" aria-label="Fechar">×</button>
+    <h2 id="modal-title" style="font-size:var(--text-lg);margin:0 2.5rem 1rem 0"></h2>
+    <div id="modal-content"></div>
+  </div>
+</div>

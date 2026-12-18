@@ -1,0 +1,42 @@
+<!--
+  @file RecordFormView.html
+  @description Formulário único de cadastro e edição, montado a partir do esquema da entidade.
+  @responsabilidades Hospeda os campos que o AppClient gera com apiSchema(entity).form (rótulos, tipos, listas de
+    referência e obrigatórios) e os botões Voltar/Salvar.
+  @integrações AppClient (openForm/saveForm), apiSchema, apiList, apiCreate, apiUpdate.
+  @dados Uma linha de qualquer entidade do EntityRegistry, só com colunas públicas.
+  @segurança O servidor valida permissão, escopo e colunas (QueryService.sanitize); a checagem de obrigatórios no
+    cliente é só conveniência.
+  @extensão Agrupar campos por seção quando o esquema trouxer essa informação.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="record-form-view" data-view="record-form-view" class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">edit_note</i>
+      </div>
+      <div>
+        <h2 class="section-header__title" id="record-form-title">Cadastro</h2>
+        <p class="section-header__subtitle" id="record-form-subtitle">Campos com * são obrigatórios.</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button type="button" class="btn btn-secondary" data-action="back" aria-label="Voltar sem salvar">
+        <i class="material-icons" style="font-size:16px">arrow_back</i> Voltar
+      </button>
+      <button type="button" class="btn btn-primary" data-action="save-record" aria-label="Salvar registro">
+        <i class="material-icons" style="font-size:16px">save</i> Salvar
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <form id="record-form" novalidate>
+      <div class="form-grid" id="record-form-fields"></div>
+    </form>
+  </div>
+</section>

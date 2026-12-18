@@ -1,0 +1,101 @@
+<!--
+  @file VisualAssessmentListView.html
+  @description Lista de avaliações visuais.
+  @responsabilidades Mostra IQV, IQV relativo, referência e observador.
+  @integrações VisualAssessmentService, VisualAssessmentRepository.
+  @dados VisualAssessments.
+  @segurança Observador é dado de auditoria, não credencial.
+  @extensão Adicionar comparação temporal.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="visualassessment-list-view" data-view="visualassessment-list-view" class="hidden" data-entity="visualassessment">
+
+  <!-- Cabeçalho da seção -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">visibility</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Avaliações Visuais</h1>
+        <p class="section-header__subtitle">Protocolo participativo de qualidade do solo (IQV/IQS)</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-primary" data-action="new-record" data-entity="visual_assessments" data-tooltip="Iniciar protocolo de avaliação participativa" aria-label="Adicionar avaliação">
+        <i class="material-icons" style="font-size:18px">add</i>
+        Adicionar Avaliação
+      </button>
+    </div>
+  </div>
+
+  <!-- Barra de filtros -->
+  <div class="action-toolbar">
+    <div class="flex items-center gap-3 flex-1">
+      <div class="flex items-center gap-2" style="background:var(--gray-50);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.45rem 0.75rem;flex:1;max-width:360px;">
+        <i class="material-icons text-muted" style="font-size:18px">search</i>
+        <input
+          name="search"
+          data-filter
+          type="search"
+          placeholder="Buscar por parcela, observador, data…"
+          style="border:none;background:transparent;outline:none;font-size:var(--text-sm);width:100%;color:var(--ink);"
+          aria-label="Pesquisar avaliações visuais"
+        />
+      </div>
+    </div>
+    <div class="action-toolbar__actions">
+      <button class="btn btn-secondary btn-sm" data-action="load-list" data-entity="visual_assessments" data-tooltip="Atualizar lista" aria-label="Atualizar lista">
+        <i class="material-icons" style="font-size:16px">refresh</i>
+        Atualizar
+      </button>
+    </div>
+  </div>
+
+  <!-- Tabela -->
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th class="sortable">Parcela</th>
+          <th>Data</th>
+          <th>IQV</th>
+          <th>Observador</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row>
+          <td colspan="7">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon">
+                <i class="material-icons">visibility</i>
+              </div>
+              <p class="empty-state__title">Nenhuma avaliação visual cadastrada</p>
+              <p class="empty-state__desc">
+                O protocolo visual (IQV) é uma ferramenta participativa para avaliar a qualidade do solo 
+                com agricultores. Cadastre a primeira avaliação seguindo os 10 indicadores (0–2).
+              </p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="visual_assessments">
+                  <i class="material-icons" style="font-size:18px">add_task</i>
+                  Iniciar Avaliação Participativa
+                </button>
+                <button class="btn btn-ghost btn-sm empty-state__secondary-action" data-route="help">
+                  <i class="material-icons" style="font-size:16px">menu_book</i>
+                  Ver Protocolo IQV
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</section>

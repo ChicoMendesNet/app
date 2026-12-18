@@ -1,0 +1,14 @@
+<!--
+  @file DashboardFilters.html
+  @description Filtros de painel.
+  @responsabilidades Filtra por propriedade, parcela, município, uso e datas.
+  @integrações DashboardService e filtros QueryService.
+  @dados Filtros de leitura.
+  @segurança Servidor deve validar escopo.
+  @extensão Adicionar filtros persistentes por usuário.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<div class="panel form-grid"><label>Propriedade<input name="property_id" data-dashboard-filter></label><label>Município<input name="municipality" data-dashboard-filter></label><label>Data inicial<input type="date" name="from" data-dashboard-filter></label><button class="primary" data-action="refresh-dashboard">Atualizar</button></div>

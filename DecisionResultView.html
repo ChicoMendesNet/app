@@ -1,0 +1,26 @@
+<!--
+  @file DecisionResultView.html
+  @description Resultado AHP/Fuzzy explicável.
+  @responsabilidades Mostra pesos, scores, consistência e recomendação por cenário.
+  @integrações ScenarioService, AhpFuzzyService (listarResultados), apiDecisionResults, AppClient (rota decisionresults).
+  @dados DecisionResults.
+  @segurança Resultado é apoio à decisão, não substituto de técnico. A origem dos dados e o texto do alerta vêm do servidor e passam por escapeHtml.
+  @extensão Adicionar análise de sensibilidade.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="decisionresult-list-view" data-view="decisionresult-list-view" class="panel hidden">
+  <h1>Resultado AHP/Fuzzy explicável</h1>
+  <p class="muted">Mostra pesos, scores, consistência e recomendação por cenário.</p>
+  <div id="atualizacao-status-decisionresults" aria-live="polite"></div>
+  <div class="card form-grid" data-calc="apiAhpSaveRanking">
+    <div class="form-group"><label class="form-label required" for="result-scenario">Cenário</label><select id="result-scenario" class="form-control" name="scenario_id" data-ref="decision_scenarios" required></select></div>
+    <div class="form-group" style="align-self:end"><button type="button" class="btn btn-primary" data-action="calculate">Calcular ranking</button></div>
+  </div>
+  <div data-result class="card muted">Escolha o cenário e calcule: o servidor devolve pesos, notas e a razão de consistência.</div>
+  <h2>Resultados gravados</h2>
+  <p class="muted">Cada linha mostra a origem dos dados registrada no servidor. Resultado sintético ou de origem desconhecida não serve para decisão real.</p>
+  <div id="decisionresult-lista" aria-live="polite" class="card muted">Carregando…</div>
+</section>

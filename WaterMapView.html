@@ -1,0 +1,169 @@
+<!--
+  @file WaterMapView.html
+  @description Mapa da água: circuitos domésticos (origem, tratamento, destino e canteiro receptor) com as regras de segurança do reúso.
+  @responsabilidades Cadastra o circuito da casa, mostra o caminho da água em passos, explica ao lado de cada campo a regra do Guia
+    e lista os alertas (circuito não conforme, rotação de canteiro vencida). O servidor recusa o circuito inseguro (S1 a S6).
+  @integrações CurrencyViewKit (MoedaKit), AppClient (rota mapa-agua), apiList/apiCreate (water_circuits), apiMapaAguaAlertas, apiMapaAguaOpcoes.
+  @dados WaterCircuits, Properties, Plots (escopo por grupo).
+  @segurança Só textContent. Aviso de segurança em linguagem simples; a decisão final é sempre do servidor.
+  @extensão Edição de circuito e foto do sistema instalado.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="mapa-agua-view" data-view class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon"><i class="material-icons">water_drop</i></div>
+      <div>
+        <h1 class="section-header__title">Mapa da água</h1>
+        <p class="section-header__subtitle">De onde a água vem, como é tratada e para onde vai. O reúso só vale crédito se for seguro.</p>
+      </div>
+    </div>
+    <div class="section-header__actions"><button type="button" class="btn btn-secondary btn-sm" id="agua-atualizar">Atualizar</button></div>
+  </div>
+
+  <div id="agua-aviso" class="moeda-aviso hidden" role="status"></div>
+
+  <h2>Alertas</h2>
+  <div id="agua-alertas"></div>
+
+  <h2>Circuitos da comunidade</h2>
+  <div id="agua-lista"></div>
+
+  <h2>Novo circuito</h2>
+  <form id="agua-form" class="moeda-cartao" autocomplete="off">
+    <div class="form-grid">
+      <div class="moeda-campo"><label for="agua-propriedade">Residência (propriedade)</label><select id="agua-propriedade" required></select></div>
+      <div class="moeda-campo"><label for="agua-fonte">Origem da água</label><select id="agua-fonte" required></select>
+        <span class="moeda-ajuda" id="agua-fonte-ajuda"></span></div>
+      <div class="moeda-campo"><label for="agua-ponto">Ponto de saída</label><select id="agua-ponto"></select></div>
+      <div class="moeda-campo"><label for="agua-aplicacao">Como a água é aplicada</label><select id="agua-aplicacao"></select>
+        <span class="moeda-ajuda">Água cinza sem tratamento só vai abaixo da superfície, sem poça e sem contato com gente ou bicho.</span></div>
+      <div class="moeda-campo"><label for="agua-destino">Destino</label><select id="agua-destino"></select></div>
+      <div class="moeda-campo"><label for="agua-canteiro">Canteiro receptor</label><select id="agua-canteiro"></select></div>
+      <div class="moeda-campo"><label for="agua-armazenamento">Horas guardada antes de usar</label><input id="agua-armazenamento" type="text" inputmode="numeric" value="0">
+        <span class="moeda-ajuda">Água cinza não tratada não pode ficar guardada por mais de 24 horas.</span></div>
+      <div class="moeda-campo"><label for="agua-litros">Litros por mês (estimativa)</label><input id="agua-litros" type="text" inputmode="numeric"></div>
+      <div class="moeda-campo"><label for="agua-rotacao">Última rotação dos canteiros</label><input id="agua-rotacao" type="date">
+        <span class="moeda-ajuda">Girar os canteiros receptores evita acúmulo de sais.</span></div>
+    </div>
+    <fieldset class="moeda-checks"><legend>Tratamento</legend><div id="agua-tratamentos"></div>
+      <span class="moeda-ajuda">Água de cozinha e louça precisa de caixa de gordura e filtro. Água negra só com banheiro seco, compostagem ou tratamento biológico.</span></fieldset>
+    <fieldset class="moeda-checks"><legend>Plantas que recebem</legend><div id="agua-plantas"></div>
+      <span class="moeda-ajuda">Prefira frutíferas, bananeiras, arbustos, forrageiras e ornamentais. Hortaliça crua e raiz não recebem água cinza bruta.</span></fieldset>
+    <label class="moeda-check"><input id="agua-sabao" type="checkbox"><span>A casa usa sabão e detergente com baixo ou nenhum teor de sódio e fósforo</span></label>
+    <div class="moeda-fluxo" id="agua-fluxo" aria-label="Caminho da água"></div>
+    <div id="agua-resposta" class="moeda-aviso hidden" role="status"></div>
+    <div class="moeda-acoes"><button type="submit" class="btn btn-primary">Salvar circuito</button></div>
+  </form>
+</section>
+
+<script>
+(function() {
+  var K = window.MoedaKit;
+  var $ = function(id) { return document.getElementById(id); };
+  var ROT = {
+    fontes: { chuva: 'Água de chuva', cinza_leve: 'Água cinza leve (chuveiro, lavatório, máquina)', cinza_carregada: 'Água cinza carregada (cozinha, louça)', negra: 'Água negra (vaso)', nutriente_recuperado: 'Nutriente recuperado (composto, biofertilizante)' },
+    pontos: { calha: 'Calha', chuveiro: 'Chuveiro', lavatorio: 'Lavatório', maquina_lavar: 'Máquina de lavar', pia_cozinha: 'Pia da cozinha', louca: 'Louça', vaso: 'Vaso sanitário' },
+    tratamentos: { nenhum: 'Nenhum', caixa_gordura: 'Caixa de gordura', filtro_simples: 'Filtro simples', filtro_areia: 'Filtro de areia', banheiro_seco: 'Banheiro seco', compostagem: 'Compostagem', tratamento_biologico: 'Tratamento biológico', cisterna: 'Cisterna' },
+    destinos: { canteiro: 'Canteiro', arvores: 'Árvores', vala_infiltracao: 'Vala de infiltração', cisterna: 'Cisterna', tratamento: 'Tratamento', compostagem: 'Compostagem' },
+    aplicacoes: { subsuperficial: 'Subsuperficial', gotejamento_enterrado: 'Gotejamento enterrado', vala_infiltracao: 'Vala de infiltração', superficial: 'Superficial' },
+    plantas: { frutiferas: 'Frutíferas', bananeiras: 'Bananeiras', arbustos: 'Arbustos', forrageiras: 'Forrageiras', ornamentais: 'Ornamentais', hortalicas_cruas: 'Hortaliças consumidas cruas', raizes: 'Raízes' }
+  };
+  var estado = { opcoes: null, propriedades: [], talhoes: [] };
+
+  function rotulo(tabela, valor) { return ROT[tabela][valor] || valor; }
+
+  function marcas(alvo, valores, tabela, nome) {
+    K.limpa(alvo);
+    valores.forEach(function(v) {
+      alvo.appendChild(K.el('label', {}, [K.el('input', { attrs: { type: 'checkbox', value: v, name: nome } }), K.el('span', { text: rotulo(tabela, v) })]));
+    });
+  }
+
+  function marcados(nome) {
+    return Array.prototype.slice.call(document.querySelectorAll('input[name=' + nome + ']:checked')).map(function(c) { return c.value; });
+  }
+
+  function desenhaFluxo() {
+    var alvo = K.limpa($('agua-fluxo'));
+    var passos = [rotulo('fontes', $('agua-fonte').value),
+      (marcados('agua-trat').map(function(t) { return rotulo('tratamentos', t); }).join(' + ') || 'Sem tratamento'),
+      rotulo('aplicacoes', $('agua-aplicacao').value || 'subsuperficial') + ' → ' + rotulo('destinos', $('agua-destino').value || 'canteiro')];
+    passos.forEach(function(p, i) {
+      if (i) alvo.appendChild(K.el('span', { text: '→', attrs: { 'aria-hidden': 'true' } }));
+      alvo.appendChild(K.el('span', { cls: 'passo', text: p }));
+    });
+  }
+
+  function desenhaLista(linhas) {
+    var alvo = K.limpa($('agua-lista'));
+    if (!linhas.length) { alvo.appendChild(K.el('p', { cls: 'muted', text: 'Nenhum circuito cadastrado ainda.' })); return; }
+    linhas.forEach(function(c) {
+      var prop = estado.propriedades.filter(function(p) { return p.id === c.property_id; })[0];
+      alvo.appendChild(K.el('div', { cls: 'moeda-cartao' }, [
+        K.el('div', { cls: 'moeda-linha' }, [K.el('h3', { text: (prop ? prop.name : c.property_id) + ' · ' + rotulo('fontes', c.source_type) }),
+          K.distintivo(c.safety_status === 'conforme' ? 'Conforme' : 'Não conforme', c.safety_status === 'conforme' ? 'success' : 'danger')]),
+        K.el('p', { text: 'Tratamento: ' + (String(c.treatment || 'nenhum').split(',').map(function(t) { return rotulo('tratamentos', t); }).join(' + ')) + ' → ' + rotulo('aplicacoes', c.application_mode || 'subsuperficial') + ' → ' + rotulo('destinos', c.destination_type || 'canteiro') }),
+        c.estimated_l_month ? K.el('p', { cls: 'moeda-ajuda', text: 'Estimativa: ' + K.fmt(c.estimated_l_month, 0) + ' L/mês' }) : null
+      ]));
+    });
+  }
+
+  function desenhaAlertas(a) {
+    var alvo = K.limpa($('agua-alertas'));
+    if (!a.length) { alvo.appendChild(K.el('p', { cls: 'muted', text: 'Nenhum alerta.' })); return; }
+    a.forEach(function(x) {
+      alvo.appendChild(K.el('div', { cls: 'alert-banner alert-banner-' + (x.tipo === 'nao_conforme' ? 'danger' : 'warning'), text: x.regra + ' — ' + x.mensagem }));
+    });
+  }
+
+  function carrega() {
+    K.aviso($('agua-aviso'), '');
+    Promise.all([
+      K.call('apiMapaAguaOpcoes', []), K.call('apiList', ['water_circuits', {}, { page: 1, pageSize: 100 }]),
+      K.call('apiList', ['properties', {}, { page: 1, pageSize: 100 }]).catch(function() { return { rows: [] }; }),
+      K.call('apiList', ['plots', {}, { page: 1, pageSize: 100 }]).catch(function() { return { rows: [] }; }),
+      K.call('apiMapaAguaAlertas', [''])
+    ]).then(function(r) {
+      estado.opcoes = r[0];
+      estado.propriedades = r[2].rows;
+      estado.talhoes = r[3].rows;
+      var o = r[0];
+      K.opcoes($('agua-propriedade'), estado.propriedades.map(function(p) { return { value: p.id, label: p.name }; }), 'Escolha…');
+      K.opcoes($('agua-fonte'), o.fontes.map(function(v) { return { value: v, label: rotulo('fontes', v) }; }));
+      K.opcoes($('agua-ponto'), o.pontos.map(function(v) { return { value: v, label: rotulo('pontos', v) }; }), '—');
+      K.opcoes($('agua-aplicacao'), o.aplicacoes.map(function(v) { return { value: v, label: rotulo('aplicacoes', v) }; }));
+      K.opcoes($('agua-destino'), o.destinos.map(function(v) { return { value: v, label: rotulo('destinos', v) }; }));
+      K.opcoes($('agua-canteiro'), estado.talhoes.map(function(p) { return { value: p.id, label: p.name }; }), '—');
+      marcas($('agua-tratamentos'), o.tratamentos, 'tratamentos', 'agua-trat');
+      marcas($('agua-plantas'), o.plantas, 'plantas', 'agua-plantas');
+      Array.prototype.slice.call(document.querySelectorAll('#mapa-agua-view input, #mapa-agua-view select')).forEach(function(c) { c.addEventListener('change', desenhaFluxo); });
+      desenhaFluxo();
+      desenhaLista(r[1].rows);
+      desenhaAlertas(r[4].alertas);
+    }).catch(function(e) { K.aviso($('agua-aviso'), (e && e.message) || 'Não foi possível abrir o Mapa da água.', 'warning'); });
+  }
+
+  function salva(ev) {
+    ev.preventDefault();
+    var dados = {
+      property_id: $('agua-propriedade').value, source_type: $('agua-fonte').value, source_point: $('agua-ponto').value || undefined,
+      application_mode: $('agua-aplicacao').value, destination_type: $('agua-destino').value, receiver_plot_id: $('agua-canteiro').value || undefined,
+      treatment: marcados('agua-trat'), receiver_plants: marcados('agua-plantas'), storage_max_hours: $('agua-armazenamento').value,
+      estimated_l_month: $('agua-litros').value || undefined, low_sodium_soap: $('agua-sabao').checked, status: 'ativo'
+    };
+    if ($('agua-rotacao').value) dados.last_rotation_date = $('agua-rotacao').value;
+    K.call('apiCreate', ['water_circuits', dados]).then(function() {
+      K.aviso($('agua-resposta'), 'Circuito salvo. Confira os alertas acima.', 'success');
+      carrega();
+    }).catch(function(e) { K.aviso($('agua-resposta'), (e && e.message) || 'Não foi possível salvar.', 'danger'); });
+  }
+
+  $('agua-atualizar').addEventListener('click', carrega);
+  $('agua-form').addEventListener('submit', salva);
+  K.onRoute('mapa-agua', carrega);
+})();
+</script>

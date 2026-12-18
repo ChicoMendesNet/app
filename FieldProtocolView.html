@@ -1,0 +1,27 @@
+<!--
+  @file FieldProtocolView.html
+  @description Protocolo de visita e recolha de campo.
+  @responsabilidades Checklist de amostragem, minitrincheira, infiltração, faca/arame, raízes, fauna, serapilheira e cobertura.
+  @integrações SoilAssessmentService, VisualAssessmentService.
+  @dados Observações de campo.
+  @segurança Inclui avisos de segurança e limites de interpretação.
+  @extensão Adicionar PWA/offline.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="fieldprotocol-view" data-view="fieldprotocol-view" class="panel hidden">
+  <h1>Protocolo de visita e recolha de campo</h1>
+  <p class="muted">Checklist de amostragem, minitrincheira, infiltração, faca/arame, raízes, fauna, serapilheira e cobertura.</p>
+  <ol class="card">
+    <li>Georreferenciar o ponto e anotar talhão, data e responsável.</li>
+    <li>Abrir a minitrincheira e separar as camadas (profundidade inicial e final).</li>
+    <li>Testar resistência com faca/arame, infiltração, raízes, fauna, serapilheira e cobertura.</li>
+    <li>Coletar a amostra para o laboratório e registrar o código no cadastro de amostras.</li>
+  </ol>
+  <div class="flex gap-2">
+    <button class="btn btn-primary" data-action="new-record" data-entity="visual_assessments">Registrar avaliação visual</button>
+    <button class="btn btn-secondary" data-action="new-record" data-entity="soil_samples">Registrar amostra de solo</button>
+  </div>
+</section>

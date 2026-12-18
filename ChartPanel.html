@@ -1,0 +1,14 @@
+<!--
+  @file ChartPanel.html
+  @description Área de gráficos de tendências e domínios.
+  @responsabilidades Reserva espaço para radar químico/físico/biológico e IQV relativo.
+  @integrações DashboardService, FertilityIndexService, biblioteca de gráficos futura.
+  @dados Séries derivadas.
+  @segurança Valores devem ser contextualizados com referência e método.
+  @extensão Adicionar SVG acessível sem dependência externa.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<div class="panel"><h2>Tendências</h2><div id="chart-panel" class="muted">Gráficos de IQV/IQS, MOS, infiltração, biomassa e comparação SAF/SCC serão ligados nesta área.</div></div>

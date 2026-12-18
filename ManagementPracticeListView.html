@@ -1,0 +1,64 @@
+<!--
+  @file ManagementPracticeListView.html
+  @description Lista de práticas de manejo, com acesso ao registro de eventos de fogo.
+  @responsabilidades Lista práticas (adubação verde, poda, roçada, capina, cobertura) e abre o formulário gerado pelo
+    esquema para novas práticas e para eventos de fogo.
+  @integrações AppClient (loadList, openForm), apiList, apiCreate.
+  @dados ManagementPractices, FireEvents.
+  @segurança Escopo por dono (PRODUTOR vê só os próprios registros); validação no servidor.
+  @extensão Linha do tempo por talhão.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="managementpractice-list-view" data-view="managementpractice-list-view" class="panel hidden" data-entity="management_practices">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon">
+        <i class="material-icons">agriculture</i>
+      </div>
+      <div>
+        <h2 class="section-header__title">Práticas de Manejo</h2>
+        <p class="section-header__subtitle">Manejo aplicado em cada talhão e registro de eventos de fogo</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-secondary" data-action="new-record" data-entity="fire_events" aria-label="Registrar evento de fogo">
+        <i class="material-icons" style="font-size:18px">local_fire_department</i> Evento de fogo
+      </button>
+      <button class="btn btn-primary" data-action="new-record" data-entity="management_practices" aria-label="Registrar prática de manejo">
+        <i class="material-icons" style="font-size:18px">add</i> Nova prática
+      </button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th colspan="3">Dados principais</th>
+          <th>Estado</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody data-list-body>
+        <tr data-empty-row>
+          <td colspan="6">
+            <div class="empty-state" style="padding:var(--space-10)">
+              <div class="empty-state__icon"><i class="material-icons">agriculture</i></div>
+              <p class="empty-state__title">Nenhuma prática de manejo registrada</p>
+              <p class="empty-state__desc">Registre o que foi feito em cada talhão para acompanhar o efeito no solo.</p>
+              <div class="empty-state__actions">
+                <button class="btn btn-primary" data-action="new-record" data-entity="management_practices">
+                  <i class="material-icons" style="font-size:18px">add</i> Registrar primeira prática
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>

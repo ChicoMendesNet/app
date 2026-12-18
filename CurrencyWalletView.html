@@ -1,0 +1,318 @@
+<!--
+  @file CurrencyWalletView.html
+  @description Carteira de crédito mútuo da moeda social HR: saldo, pendências, nova troca com prévia do valor e extrato.
+  @responsabilidades Mostra o saldo sem linguagem de cobrança, deixa assinar a troca vendo o conteúdo completo e a memória de cálculo,
+    propõe troca com prévia (apiMoedaCalcular), registra verificação em campo e contesta troca dentro do prazo.
+  @integrações CurrencyViewKit (MoedaKit), AppClient (rota carteira), apiMoeda* (CurrencyLedgerService, CurrencyAccountService).
+  @dados Conta do usuário, pendências, catálogo, bônus, contrapartes do grupo, circuitos de água, extrato.
+  @segurança Tudo que vem do servidor entra por textContent. O botão Assinar envia o content_hash EXATAMENTE como exibido
+    (data-content-hash): o cliente nunca calcula o hash. Quem assina vê o valor, o fator e os bônus antes de confirmar.
+  @extensão Foto por envio de arquivo no lugar do link; notificação de nova pendência.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="carteira-view" data-view class="panel hidden">
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon"><i class="material-icons">eco</i></div>
+      <div>
+        <h1 class="section-header__title">Carteira HR</h1>
+        <p class="section-header__subtitle">Crédito mútuo da comunidade: 1 HR é uma hora de trabalho regenerativo. Não é dinheiro.</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="carteira-atualizar">Atualizar</button>
+    </div>
+  </div>
+
+  <div id="carteira-aviso" class="moeda-aviso hidden" role="status"></div>
+
+  <div id="carteira-saldo" class="moeda-cartao hidden"></div>
+
+  <h2>Pendências</h2>
+  <div id="carteira-pendencias"></div>
+
+  <h2>Nova troca</h2>
+  <form id="carteira-form" class="moeda-cartao" autocomplete="off">
+    <div class="form-grid">
+      <div class="moeda-campo"><label for="troca-contraparte">Com quem</label><select id="troca-contraparte" required></select></div>
+      <div class="moeda-campo"><label for="troca-papel">O que aconteceu</label>
+        <select id="troca-papel"><option value="credor">Entreguei (sou credor)</option><option value="devedor">Recebi (sou devedor)</option></select></div>
+      <div class="moeda-campo"><label for="troca-item">Produto ou serviço</label><select id="troca-item" required></select></div>
+      <div class="moeda-campo"><label for="troca-quantidade">Quantidade <span id="troca-unidade"></span></label>
+        <input id="troca-quantidade" type="text" inputmode="decimal" required><span class="moeda-ajuda">Até 3 casas decimais. Pode usar vírgula.</span></div>
+    </div>
+    <div id="troca-bonus" class="moeda-checks"></div>
+    <div class="form-grid">
+      <div class="moeda-campo"><label for="troca-descricao">Descrição (opcional)</label><input id="troca-descricao" type="text" maxlength="500"></div>
+      <div class="moeda-campo"><label for="troca-destino">Destino (opcional)</label><input id="troca-destino" type="text" maxlength="300" placeholder="ex.: 3 bananeiras + canteiro de ervas"></div>
+    </div>
+    <div id="troca-agua" class="form-grid hidden">
+      <div class="moeda-campo"><label for="troca-circuito">Circuito de água (Mapa da água)</label><select id="troca-circuito"></select>
+        <span class="moeda-ajuda">Serviço de água só gera crédito se o circuito estiver dentro das regras de segurança.</span></div>
+      <div class="moeda-campo"><label for="troca-litros">Água reaproveitada (litros por mês)</label><input id="troca-litros" type="text" inputmode="decimal"></div>
+    </div>
+    <div id="troca-foto-wrap" class="moeda-campo hidden"><label for="troca-foto">Link da foto (o bônus escolhido exige foto)</label><input id="troca-foto" type="url" placeholder="https://"></div>
+    <label id="troca-fundo-wrap" class="moeda-check hidden"><input id="troca-fundo" type="checkbox"><span>Agir pelo Fundo Comum (Conselho da Moeda)</span></label>
+    <div id="troca-previa" class="moeda-aviso hidden" role="status"></div>
+    <div class="moeda-acoes">
+      <button type="button" class="btn btn-secondary" id="troca-calcular">Calcular valor</button>
+      <button type="submit" class="btn btn-primary" id="troca-propor">Propor troca</button>
+    </div>
+  </form>
+
+  <h2>Extrato</h2>
+  <div class="table-wrap">
+    <table class="moeda-tabela">
+      <thead><tr><th>Data</th><th>Com quem</th><th>O que</th><th>HR</th><th>Nº</th></tr></thead>
+      <tbody id="carteira-extrato"></tbody>
+    </table>
+  </div>
+  <div class="moeda-acoes"><button type="button" class="btn btn-secondary btn-sm hidden" id="carteira-mais">Carregar mais</button></div>
+</section>
+
+<script>
+(function() {
+  var K = window.MoedaKit;
+  var $ = function(id) { return document.getElementById(id); };
+  var estado = { conta: null, catalogo: [], bonus: [], contrapartes: [], circuitos: [], checklists: {}, pagina: 1 };
+  var CATEGORIAS_DE_AGUA = ['reuso_agua', 'saneamento_ecologico', 'manutencao_preventiva'];
+
+  function itemEscolhido() {
+    var codigo = $('troca-item').value;
+    return estado.catalogo.filter(function(i) { return i.code === codigo; })[0] || null;
+  }
+
+  function bonusEscolhidos() {
+    return Array.prototype.slice.call(document.querySelectorAll('#troca-bonus input[type=checkbox]:checked')).map(function(c) { return c.value; });
+  }
+
+  function desenhaSaldo() {
+    var c = estado.conta;
+    var alvo = K.limpa($('carteira-saldo'));
+    alvo.classList.toggle('hidden', !c);
+    if (!c) return;
+    var uso = c.saldo_hr < 0 && c.limite_hr > 0 ? Math.min(100, Math.round(-c.saldo_hr / c.limite_hr * 100)) : 0;
+    var frase = c.saldo_hr < 0
+      ? 'Você tem um compromisso de ' + K.fmt(-c.saldo_hr) + ' HR com a rede: devolva com produção, serviço ou horas regenerativas.'
+      : (c.saldo_hr > 0 ? 'A rede tem ' + K.fmt(c.saldo_hr) + ' HR de valor para devolver a você.' : 'Seu saldo está zerado: você deu e recebeu na mesma medida.');
+    alvo.appendChild(K.el('div', { cls: 'card-grid' }, [
+      K.el('div', { cls: 'stat-card' }, [K.el('strong', { cls: 'stat-card__value', text: K.fmt(c.saldo_hr) + ' HR' }), K.el('span', { cls: 'stat-card__label', text: 'Saldo' })]),
+      K.el('div', { cls: 'stat-card' }, [K.el('strong', { cls: 'stat-card__value', text: K.fmt(c.limite_hr) + ' HR' }), K.el('span', { cls: 'stat-card__label', text: 'Limite para receber antes de devolver' })]),
+      K.el('div', { cls: 'stat-card' }, [K.el('strong', { cls: 'stat-card__value', text: K.fmt(c.disponivel_hr) + ' HR' }), K.el('span', { cls: 'stat-card__label', text: 'Disponível para receber' })])
+    ]));
+    alvo.appendChild(K.el('p', { text: frase }));
+    alvo.appendChild(K.el('div', { cls: 'moeda-barra' + (uso >= 80 ? ' alerta' : ''), attrs: { role: 'img', 'aria-label': 'Uso do limite: ' + uso + '%' } }, [K.el('span', { attrs: { style: 'width:' + uso + '%' } })]));
+    if (c.status === 'suspensa') alvo.appendChild(K.el('p', { cls: 'error', text: 'Sua conta está suspensa por decisão da assembleia.' }));
+    $('troca-fundo-wrap').classList.toggle('hidden', c.funcao_no_grupo !== 'conselho_moeda');
+  }
+
+  // ---------- pendências
+
+  function cartaoDaTroca(t, acoes, extra) {
+    var credor = t.credor + ' → ' + t.devedor;
+    var linhas = [
+      K.el('div', { cls: 'moeda-linha' }, [K.el('h3', { text: t.item_name + ' · ' + K.fmt(t.quantity, 3).replace(/,?0+$/, '') + ' ' + t.unit }), K.distintivoStatus(t.status)]),
+      K.el('p', { text: 'Valor: ' + K.fmt(t.value_hr) + ' HR (' + credor + ': quem entregou → quem recebeu)' }),
+      K.el('p', { cls: 'moeda-ajuda', text: 'Cálculo: ' + t.explicacao })
+    ];
+    if (t.description) linhas.push(K.el('p', { text: t.description }));
+    if (t.destination) linhas.push(K.el('p', { text: 'Destino: ' + t.destination }));
+    if (t.water_l_month) linhas.push(K.el('p', { text: 'Água reaproveitada: ' + K.fmt(t.water_l_month, 0) + ' L/mês' }));
+    if (t.hold_reason) linhas.push(K.el('p', { cls: 'moeda-ajuda', text: t.hold_reason }));
+    if (extra) linhas.push(extra);
+    if (acoes && acoes.length) linhas.push(K.el('div', { cls: 'moeda-acoes' }, acoes));
+    return K.el('div', { cls: 'moeda-cartao' }, linhas);
+  }
+
+  function botao(texto, cls, fn, attrs) {
+    return K.el('button', { cls: 'btn ' + cls + ' btn-sm', text: texto, attrs: Object.assign({ type: 'button' }, attrs || {}), on: { click: fn } });
+  }
+
+  function executa(nome, args, mensagem) {
+    return K.call(nome, args, { silent: true }).then(function() {
+      K.toast(mensagem, 'success');
+      carregaTudo();
+    }).catch(function(e) { K.aviso($('carteira-aviso'), (e && e.message) || 'Não foi possível concluir.', 'danger'); });
+  }
+
+  function formVerificacao(t) {
+    var itens = estado.checklists[t.safety_checklist] || [];
+    var form = K.el('form', { cls: 'moeda-checks', attrs: { autocomplete: 'off' } });
+    itens.forEach(function(i) {
+      form.appendChild(K.el('label', {}, [K.el('input', { attrs: { type: 'checkbox', 'data-check': i.id } }), K.el('span', { text: i.texto })]));
+    });
+    var resultado = K.el('select', { attrs: { 'aria-label': 'Resultado da verificação' } });
+    K.opcoes(resultado, [{ value: 'aprovado', label: 'Aprovado' }, { value: 'pendente_ajuste', label: 'Pendente de ajuste' }, { value: 'reprovado', label: 'Reprovado' }]);
+    var notas = K.el('input', { attrs: { type: 'text', placeholder: 'Observações da visita', maxlength: 500 } });
+    form.appendChild(K.campo('Resultado', resultado));
+    form.appendChild(K.campo('Observações', notas));
+    form.appendChild(K.el('div', { cls: 'moeda-acoes' }, [botao('Registrar verificação', 'btn-primary', function() {
+      var checklist = {};
+      Array.prototype.slice.call(form.querySelectorAll('input[data-check]')).forEach(function(c) { checklist[c.getAttribute('data-check')] = c.checked; });
+      executa('apiMoedaVerificarTroca', [t.id, { result: resultado.value, checklist: checklist, notes: notas.value, methods: ['visita'] }], 'Verificação registrada.');
+    })]));
+    return form;
+  }
+
+  function desenhaPendencias(p) {
+    var alvo = K.limpa($('carteira-pendencias'));
+    var total = 0;
+    (p.aguardam_minha_assinatura || []).forEach(function(t) {
+      total++;
+      alvo.appendChild(cartaoDaTroca(t, [
+        botao('Assinar', 'btn-primary', function() { executa('apiMoedaAssinarTroca', [t.id, this.getAttribute('data-content-hash')], 'Troca assinada.'); }, { 'data-content-hash': t.content_hash, 'data-action': 'assinar-troca' }),
+        botao('Recusar', 'btn-secondary', function() {
+          var motivo = window.prompt('Motivo da recusa (opcional):', '');
+          if (motivo === null) return;
+          executa('apiMoedaRecusarTroca', [t.id, motivo], 'Proposta recusada.');
+        })
+      ], K.el('p', { cls: 'moeda-ajuda', text: 'Você assina exatamente o que está escrito acima. Se algo não confere, recuse.' })));
+    });
+    (p.minhas_propostas || []).forEach(function(t) {
+      total++;
+      alvo.appendChild(cartaoDaTroca(t, [botao('Cancelar proposta', 'btn-secondary', function() { executa('apiMoedaCancelarTroca', [t.id], 'Proposta cancelada.'); })],
+        K.el('p', { cls: 'moeda-ajuda', text: 'Espera a assinatura da outra parte até ' + K.data(t.expires_at) + '.' })));
+    });
+    (p.para_verificar || []).forEach(function(t) {
+      total++;
+      alvo.appendChild(cartaoDaTroca(t, [], formVerificacao(t)));
+    });
+    (p.contestaveis || []).forEach(function(t) {
+      total++;
+      alvo.appendChild(cartaoDaTroca(t, [botao('Contestar', 'btn-secondary', function() {
+        var motivo = window.prompt('Explique o motivo da contestação:', '');
+        if (!motivo) return;
+        executa('apiMoedaContestar', [t.id, motivo], 'Troca contestada. O Conselho da Moeda vai levar à assembleia.');
+      })], K.el('p', { cls: 'moeda-ajuda', text: 'Você pode contestar até ' + K.data(t.contest_until) + '.' })));
+    });
+    (p.contestadas || []).forEach(function(t) {
+      total++;
+      alvo.appendChild(cartaoDaTroca(t, [], K.el('p', { text: 'Contestada: ' + (t.contest_reason || '') + ' — decida na tela Assembleia e decisões.' })));
+    });
+    if (!total) alvo.appendChild(K.el('p', { cls: 'muted', text: 'Nada esperando por você.' }));
+  }
+
+  // ---------- nova troca
+
+  function desenhaBonus() {
+    var alvo = K.limpa($('troca-bonus'));
+    var item = itemEscolhido();
+    var agua = !!item && CATEGORIAS_DE_AGUA.indexOf(item.category) !== -1;
+    $('troca-agua').classList.toggle('hidden', !agua);
+    $('troca-unidade').textContent = item ? '(' + item.unit + ')' : '';
+    if (!item) return;
+    var aplicaveis = estado.bonus.filter(function(b) { return b.applies_to_categories.indexOf(item.category) !== -1; });
+    alvo.className = 'moeda-checks';
+    if (aplicaveis.length) alvo.appendChild(K.el('p', { cls: 'moeda-ajuda', text: 'Bônus que podem valer (marque só os que você comprova):' }));
+    aplicaveis.forEach(function(b) {
+      var exige = { visita: 'precisa de visita de verificação', foto: 'precisa de foto', declaracao: 'basta sua declaração' }[b.evidence_required] || '';
+      alvo.appendChild(K.el('label', {}, [K.el('input', { attrs: { type: 'checkbox', value: b.code, 'data-evidencia': b.evidence_required } }),
+        K.el('span', { text: '+' + b.bonus_pct + '% ' + b.description + ' (' + exige + ')' })]));
+    });
+    Array.prototype.slice.call(alvo.querySelectorAll('input')).forEach(function(c) { c.addEventListener('change', atualizaFoto); });
+    atualizaFoto();
+  }
+
+  function atualizaFoto() {
+    var precisa = Array.prototype.slice.call(document.querySelectorAll('#troca-bonus input:checked')).some(function(c) { return c.getAttribute('data-evidencia') === 'foto'; });
+    $('troca-foto-wrap').classList.toggle('hidden', !precisa);
+  }
+
+  function dadosDaTroca() {
+    var d = {
+      contraparte_conta_id: $('troca-contraparte').value, item_code: $('troca-item').value, quantity: $('troca-quantidade').value,
+      bonus_codes: bonusEscolhidos(), meu_papel: $('troca-papel').value, description: $('troca-descricao').value, destination: $('troca-destino').value
+    };
+    if (!$('troca-agua').classList.contains('hidden')) {
+      if ($('troca-circuito').value) d.water_circuit_id = $('troca-circuito').value;
+      if ($('troca-litros').value) d.water_l_month = $('troca-litros').value;
+    }
+    if (!$('troca-foto-wrap').classList.contains('hidden') && $('troca-foto').value) d.evidence = { fotos: [$('troca-foto').value] };
+    if ($('troca-fundo').checked && !$('troca-fundo-wrap').classList.contains('hidden')) d.pelo_fundo_comum = true;
+    return d;
+  }
+
+  function previa() {
+    var d = dadosDaTroca();
+    K.call('apiMoedaCalcular', [{ item_code: d.item_code, quantity: d.quantity, bonus_codes: d.bonus_codes }]).then(function(r) {
+      var texto = 'Valor: ' + K.fmt(r.value_hr) + ' HR. Cálculo: ' + r.explicacao + '.' + (r.requires_verification ? ' Este lançamento precisa de verificação em campo.' : '');
+      K.aviso($('troca-previa'), texto, 'info');
+    }).catch(function(e) { K.aviso($('troca-previa'), (e && e.message) || 'Não foi possível calcular.', 'danger'); });
+  }
+
+  function propor(ev) {
+    ev.preventDefault();
+    K.call('apiMoedaProporTroca', [dadosDaTroca()]).then(function(t) {
+      K.toast('Proposta enviada. Agora a outra parte precisa assinar.', 'success');
+      K.aviso($('troca-previa'), 'Proposta enviada: ' + t.item_name + ', ' + K.fmt(t.value_hr) + ' HR.', 'success');
+      $('troca-quantidade').value = '';
+      carregaTudo();
+    }).catch(function(e) { K.aviso($('troca-previa'), (e && e.message) || 'Não foi possível propor.', 'danger'); });
+  }
+
+  // ---------- extrato
+
+  function carregaExtrato(mais) {
+    if (!estado.conta) return;
+    estado.pagina = mais ? estado.pagina + 1 : 1;
+    K.call('apiMoedaExtrato', [estado.conta.id, { page: estado.pagina, pageSize: 25 }]).then(function(r) {
+      var corpo = $('carteira-extrato');
+      if (!mais) K.limpa(corpo);
+      if (!mais && !r.rows.length) corpo.appendChild(K.el('tr', {}, [K.el('td', { cls: 'muted', text: 'Ainda não há lançamentos.', attrs: { colspan: 5 } })]));
+      r.rows.forEach(function(l) {
+        corpo.appendChild(K.el('tr', {}, [
+          K.el('td', { text: K.data(l.created_at) }), K.el('td', { text: l.contraparte }),
+          K.el('td', { text: (l.entry_type === 'estorno' ? 'Estorno: ' : '') + l.item_name + (l.descricao ? ' — ' + l.descricao : '') }),
+          K.el('td', { text: (l.value_hr > 0 ? '+' : '') + K.fmt(l.value_hr) }), K.el('td', { text: String(l.seq) })
+        ]));
+      });
+      $('carteira-mais').classList.toggle('hidden', !r.hasNext);
+    }).catch(function() { /* sem extrato: o aviso da conta já explica */ });
+  }
+
+  // ---------- carga
+
+  function carregaTudo() {
+    var aviso = $('carteira-aviso');
+    K.aviso(aviso, '');
+    K.call('apiMoedaMinhaConta', []).then(function(c) {
+      estado.conta = c;
+      desenhaSaldo();
+      return Promise.all([
+        K.call('apiMoedaPendencias', []), K.call('apiMoedaCatalogo', [{}]), K.call('apiMoedaRegrasBonus', []),
+        K.call('apiMoedaContrapartes', []).catch(function() { return []; }),
+        K.call('apiList', ['water_circuits', {}, { page: 1, pageSize: 100 }]).catch(function() { return { rows: [] }; }),
+        K.call('apiMapaAguaOpcoes', []).catch(function() { return { checklists: {} }; })
+      ]);
+    }).then(function(r) {
+      estado.catalogo = r[1].filter(function(i) { return i.status === 'vigente' && i.hr_per_unit !== ''; });
+      estado.bonus = r[2];
+      estado.contrapartes = r[3];
+      estado.circuitos = (r[4] && r[4].rows) || [];
+      estado.checklists = (r[5] && r[5].checklists) || {};
+      // a pendência de verificação precisa saber o checklist do item
+      (r[0].para_verificar || []).forEach(function(t) { t.safety_checklist = t.safety_checklist || ''; });
+      desenhaPendencias(r[0]);
+      K.opcoes($('troca-contraparte'), estado.contrapartes.map(function(c) { return { value: c.id, label: c.label }; }), 'Escolha…');
+      K.opcoes($('troca-item'), estado.catalogo.map(function(i) { return { value: i.code, label: i.name + ' — ' + K.fmt(i.hr_per_unit) + ' HR/' + i.unit }; }), 'Escolha…');
+      K.opcoes($('troca-circuito'), estado.circuitos.map(function(c) { return { value: c.id, label: (c.source_type || '') + ' · ' + (c.safety_status || '') + ' · ' + c.id.slice(-6) }; }), 'Sem circuito');
+      desenhaBonus();
+      carregaExtrato(false);
+    }).catch(function(e) {
+      K.aviso(aviso, (e && e.message) || 'Não foi possível abrir a carteira.', 'warning');
+      estado.conta = null;
+      desenhaSaldo();
+    });
+  }
+
+  $('carteira-atualizar').addEventListener('click', carregaTudo);
+  $('carteira-mais').addEventListener('click', function() { carregaExtrato(true); });
+  $('troca-item').addEventListener('change', desenhaBonus);
+  $('troca-calcular').addEventListener('click', previa);
+  $('carteira-form').addEventListener('submit', propor);
+  K.onRoute('carteira', carregaTudo);
+})();
+</script>

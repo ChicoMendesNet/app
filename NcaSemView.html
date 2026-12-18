@@ -1,0 +1,491 @@
+<!--
+  @file NcaSemView.html
+  @description Painel interativo de Análises Estatísticas Avançadas: NCA, SEM e fsQCA.
+  @responsabilidades Exibe restrições de teto/gargalos no solo (NCA), equações estruturais de resiliência (SEM) e configurações equifinais (fsQCA).
+  @integrações NcaSemService, AppsScriptEntryPoints (apiNcaSemDashboard, apiImportNcaSemResults, apiClearNcaSemImported).
+  @dados DTOs analíticos com tabelas de gargalos, cargas de mensuração, coeficientes de caminho e caminhos suficientes.
+  @segurança Somente leitura e importação analítica; acessível a usuários com permissão de dashboard/relatórios.
+-->
+<section id="ncasem-view" data-view="ncasem-view" class="panel hidden" data-entity="ncasem">
+
+  <!-- Header da Seção -->
+  <div class="section-header">
+    <div class="section-header__left">
+      <div class="section-header__icon" style="background:var(--brand-50);color:var(--brand)">
+        <i class="material-icons">hub</i>
+      </div>
+      <div>
+        <h1 class="section-header__title">Modelagem Estatística Avançada: NCA, SEM & fsQCA</h1>
+        <p class="section-header__subtitle">Condições necessárias (gargalos de solo), equações estruturais de resiliência e caminhos configuracionais equifinais no Cerrado</p>
+      </div>
+    </div>
+    <div class="section-header__actions">
+      <button class="btn btn-secondary btn-sm" id="btn-refresh-ncasem" data-action="refresh-ncasem">
+        <i class="material-icons" style="font-size:16px">refresh</i> Atualizar Análises
+      </button>
+    </div>
+  </div>
+
+  <!-- Banner de Status (Demonstração vs Calculado) -->
+  <div id="atualizacao-status-ncasem" aria-live="polite" style="margin-bottom:var(--space-4)"></div>
+  <div id="ncasem-status-banner" class="alert-banner alert-banner-warning" style="margin-bottom:var(--space-4)">
+    <div class="alert-banner__icon"><i class="material-icons" id="ncasem-status-icon">warning</i></div>
+    <div class="alert-banner__content">
+      <div class="alert-banner__title" id="ncasem-status-title">Painel em modo de demonstração ilustrativa</div>
+      <div class="alert-banner__desc" id="ncasem-status-desc">
+        Os números exibidos inicialmente são parâmetros metodológicos ilustrativos. Para carregar os dados reais calculados pelos scripts científicos com proveniência auditável, use a aba <strong>5. Importar Resultados (JSON)</strong>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerta Metodológico Transparente -->
+  <div class="alert-banner alert-banner-info" style="margin-bottom:var(--space-4)">
+    <div class="alert-banner__icon"><i class="material-icons">info</i></div>
+    <div class="alert-banner__content">
+      <div class="alert-banner__title">Rigor Metodológico e Escopo Interpretativo</div>
+      <div class="alert-banner__desc">
+        A metodologia <strong>NCA</strong> identifica condições necessárias empíricas (ausência de sucessos no quadrante superior sem o fator mínimo), a <strong>SEM</strong> avalia modelos de constructos latentes pré-especificados, e o <strong>fsQCA</strong> identifica múltiplos caminhos alternativos que produzem o mesmo desfecho (equifinalidade). Nenhuma metodologia substitui o acompanhamento técnico de campo nem declara causalidade direta isolada.
+      </div>
+    </div>
+  </div>
+
+  <!-- Cards de Indicadores de Alto Nível -->
+  <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:var(--space-6)">
+    <div class="stat-card">
+      <div class="stat-card__icon" style="background:var(--accent-50);color:var(--accent)">
+        <i class="material-icons">filter_alt</i>
+      </div>
+      <strong class="stat-card__value" id="card-nca-d">0.380</strong>
+      <span class="stat-card__label" id="card-nca-d-label">Efeito de Teto NCA (M.O. / Podas)</span>
+      <span class="badge badge-warning" id="card-nca-badge" style="align-self:flex-start">Gargalo Crítico</span>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-card__icon" style="background:var(--brand-50);color:var(--brand)">
+        <i class="material-icons">alt_route</i>
+      </div>
+      <strong class="stat-card__value" id="card-sem-med">63.4%</strong>
+      <span class="stat-card__label">Mediação pelo Solo (SEM)</span>
+      <span class="badge badge-success" style="align-self:flex-start">Efeito Indireto Forte</span>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-card__icon" style="background:var(--info-50);color:var(--info)">
+        <i class="material-icons">insights</i>
+      </div>
+      <strong class="stat-card__value" id="card-sem-cfi">0.965</strong>
+      <span class="stat-card__label">Ajuste do Modelo (CFI &gt; 0.95)</span>
+      <span class="badge badge-info" style="align-self:flex-start">Excelente Ajuste</span>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-card__icon" style="background:var(--success-50);color:var(--success)">
+        <i class="material-icons">eco</i>
+      </div>
+      <strong class="stat-card__value" id="card-sem-rmsea">0.041</strong>
+      <span class="stat-card__label">Erro de Resíduo (RMSEA &lt; 0.05)</span>
+      <span class="badge badge-success" style="align-self:flex-start">Alta Precisão</span>
+    </div>
+  </div>
+
+  <!-- Navegação por Abas -->
+  <div style="display:flex;gap:var(--space-2);border-bottom:2px solid var(--border);margin-bottom:var(--space-5);overflow-x:auto">
+    <button type="button" class="btn btn-ghost ncasem-tab-btn active" data-tab="tab-nca" style="border-radius:var(--radius-md) var(--radius-md) 0 0;font-weight:var(--font-bold);border-bottom:2px solid var(--brand);margin-bottom:-2px">
+      <i class="material-icons" style="font-size:18px">filter_alt</i> 1. NCA (Condições Necessárias)
+    </button>
+    <button type="button" class="btn btn-ghost ncasem-tab-btn" data-tab="tab-sem" style="border-radius:var(--radius-md) var(--radius-md) 0 0;font-weight:var(--font-bold);margin-bottom:-2px">
+      <i class="material-icons" style="font-size:18px">schema</i> 2. SEM (Equações Estruturais)
+    </button>
+    <button type="button" class="btn btn-ghost ncasem-tab-btn" data-tab="tab-fsqca" style="border-radius:var(--radius-md) var(--radius-md) 0 0;font-weight:var(--font-bold);margin-bottom:-2px">
+      <i class="material-icons" style="font-size:18px">account_tree</i> 3. fsQCA (Caminhos Equifinais)
+    </button>
+    <button type="button" class="btn btn-ghost ncasem-tab-btn" data-tab="tab-diretrizes" style="border-radius:var(--radius-md) var(--radius-md) 0 0;font-weight:var(--font-bold);margin-bottom:-2px">
+      <i class="material-icons" style="font-size:18px">checklist</i> 4. Diretrizes de Campo
+    </button>
+    <button type="button" class="btn btn-ghost ncasem-tab-btn" data-tab="tab-import" style="border-radius:var(--radius-md) var(--radius-md) 0 0;font-weight:var(--font-bold);margin-bottom:-2px">
+      <i class="material-icons" style="font-size:18px">upload_file</i> 5. Importar Resultados (JSON)
+    </button>
+  </div>
+
+  <!-- ABA 1: NCA -->
+  <div id="tab-nca" class="ncasem-tab-content">
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);margin-bottom:var(--space-2)">
+        Linha de Teto (Ceiling Line) e Análise de Gargalos
+      </h3>
+      <p class="text-sm text-muted">
+        A <strong>NCA (Necessary Condition Analysis)</strong> delimita a <em>fronteira do possível</em> (Dul, 2016a). Se um fator é uma condição necessária, sua ausência impede o alcance do patamar superior, operando como um gargalo estrutural não compensável por outros insumos.
+      </p>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--space-4);margin-top:var(--space-4)" id="nca-pairs-container">
+        <!-- Pares renderizados dinamicamente pelo JS -->
+        <div style="border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-4);background:var(--gray-50)">
+          <div class="flex items-center justify-between mb-2">
+            <strong style="color:var(--brand)">Podas de Estratificação → Qualidade do Solo</strong>
+            <span class="badge badge-warning">Efeito d = 0.397 (Grande)</span>
+          </div>
+          <p class="text-xs text-muted mb-3">
+            O manejo de luz e podas funciona como fator indispensável. Sem desbastes e podas regulares, a qualidade do solo fica limitada a patamares médios, independentemente de outros insumos.
+          </p>
+          <div class="table-wrap">
+            <table class="data-table-enhanced" style="font-size:var(--text-xs)">
+              <thead>
+                <tr><th>Nível do Resultado</th><th>Exigência Mínima</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>40% (Solo Razoável)</td><td>≥ 46.8 (Escala 0-100)</td><td>Piso obrigatório</td></tr>
+                <tr><td>60% (Solo Bom)</td><td>≥ 59.3 (Escala 0-100)</td><td>Piso obrigatório</td></tr>
+                <tr><td>80% (Solo Excelente)</td><td>≥ 76.4 (Escala 0-100)</td><td>Piso obrigatório</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABA 2: SEM -->
+  <div id="tab-sem" class="ncasem-tab-content hidden">
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);margin-bottom:var(--space-2)">
+        Modelo de Mensuração e Caminhos Estruturais de Resiliência
+      </h3>
+      <p class="text-sm text-muted">
+        Modelagem baseada em equações estruturais estimadas via semopy / lavaan com três constructos latentes: <em>Manejo Agroecológico</em>, <em>Saúde do Solo</em> e <em>Resiliência Agroflorestal</em>.
+      </p>
+
+      <h4 style="font-size:var(--text-md);font-weight:var(--font-bold);margin-top:var(--space-4);margin-bottom:var(--space-2)">
+        Caminhos Estruturais Diretos e Indiretos
+      </h4>
+      <div class="table-wrap">
+        <table class="data-table-enhanced" style="font-size:var(--text-xs)" id="sem-paths-table">
+          <thead>
+            <tr><th>De (Preditor)</th><th>Para (Desfecho)</th><th>Tipo</th><th>Coeficiente β</th><th>Erro Padrão</th><th>Valor z</th><th>Significância</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Manejo Agroecológico</td><td>Saúde do Solo</td><td>Direto</td><td><strong>0.527</strong></td><td>0.045</td><td>5.89</td><td>p &lt; 0.001 (***)</td></tr>
+            <tr><td>Saúde do Solo</td><td>Resiliência do SAF</td><td>Direto</td><td><strong>0.508</strong></td><td>0.284</td><td>5.41</td><td>p &lt; 0.001 (***)</td></tr>
+            <tr><td>Manejo Agroecológico</td><td>Resiliência do SAF</td><td>Direto Residual</td><td><strong>0.162</strong></td><td>0.142</td><td>1.74</td><td>p = 0.082 (ns)</td></tr>
+            <tr style="background:var(--success-50)"><td>Manejo → Solo → Resiliência</td><td>Efeito Mediado</td><td>Indireto</td><td><strong>0.268</strong></td><td>-</td><td>-</td><td>62.3% mediado pelo solo</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABA 3: fsQCA -->
+  <div id="tab-fsqca" class="ncasem-tab-content hidden">
+    <div class="card" style="margin-bottom:var(--space-5)">
+      <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);margin-bottom:var(--space-2)">
+        Análise Comparativa Qualitativa com Conjuntos Fuzzy (fsQCA)
+      </h3>
+      <p class="text-sm text-muted">
+        O método fsQCA (Ragin, 2008) identifica a <strong>equifinalidade</strong>: múltiplos caminhos alternativos de práticas agroecológicas que levam à alta qualidade do solo no Cerrado.
+      </p>
+
+      <div style="background:var(--brand-50);border-left:4px solid var(--brand);padding:var(--space-3);border-radius:var(--radius-sm);margin-bottom:var(--space-4)">
+        <strong style="color:var(--brand)">Solução Intermediária Geral:</strong> Consistência = <strong>0.998</strong> | Cobertura = <strong>0.909</strong>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--space-4)">
+        <div style="border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-4);background:#fff">
+          <div class="flex items-center justify-between mb-2">
+            <strong style="color:var(--success)">Caminho 1: Intensificação de Manejo Biológico</strong>
+            <span class="badge badge-success">Consistência: 0.998</span>
+          </div>
+          <code style="display:block;background:var(--gray-100);padding:var(--space-2);border-radius:var(--radius-sm);margin-bottom:var(--space-2)">
+            Podas_Estratificacao * Cobertura_Morta * Adubacao_Verde
+          </code>
+          <p class="text-xs text-muted mb-0">
+            Cobertura bruta: 54.1% | Cobertura única: 36.3% | Lotes típicos: 19 casos.
+            Combina podas regulares, cobertura morta e adubação verde consorciada.
+          </p>
+        </div>
+
+        <div style="border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-4);background:#fff">
+          <div class="flex items-center justify-between mb-2">
+            <strong style="color:var(--brand)">Caminho 2: Sucessão e Blindagem Territorial</strong>
+            <span class="badge badge-success">Consistência: 0.997</span>
+          </div>
+          <code style="display:block;background:var(--gray-100);padding:var(--space-2);border-radius:var(--radius-sm);margin-bottom:var(--space-2)">
+            Podas_Estratificacao * Anos_sem_fogo * Diversidade_Estratos
+          </code>
+          <p class="text-xs text-muted mb-0">
+            Cobertura bruta: 54.6% | Cobertura única: 36.8% | Lotes típicos: 19 casos.
+            Combina podas regulares, ausência contínua de fogo e arranjos multiestratificados.
+          </p>
+        </div>
+      </div>
+
+      <div style="margin-top:var(--space-4);border-top:1px solid var(--border);padding-top:var(--space-3)">
+        <strong style="font-size:var(--text-sm)">Diagnóstico de Diversidade Limitada:</strong>
+        <p class="text-xs text-muted mb-0">
+          24 de 32 configurações teóricas possíveis (75.0%) não foram observadas na comunidade, refletindo a concentração de práticas agroecológicas típicas do Cerrado e justificando o uso da minimização com contrafatuais fáceis.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABA 4: DIRETRIZES DE CAMPO -->
+  <div id="tab-diretrizes" class="ncasem-tab-content hidden">
+    <div class="card">
+      <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);margin-bottom:var(--space-2)">
+        Diretrizes Práticas para a Assistência Técnica Comunitária
+      </h3>
+      <p class="text-sm text-muted mb-4">
+        Ao cruzar a ótica do <strong>NCA (o que é estritamente indispensável)</strong>, do <strong>SEM (o que impulsiona o sistema estruturalmente)</strong> e do <strong>fsQCA (as configurações alternativas de sucesso)</strong>:
+      </p>
+
+      <div style="display:grid;gap:var(--space-4)">
+        <div style="border-left:4px solid var(--warning);background:var(--warning-50);padding:var(--space-4);border-radius:0 var(--radius-md) var(--radius-md) 0">
+          <strong style="color:var(--warning);font-size:var(--text-base)">Regra 1: Destrave Primeiro os Gargalos de Teto (Foco NCA)</strong>
+          <p class="text-sm mt-1 mb-0" style="color:var(--gray-800)">
+            Assegurar <strong>Podas de Estratificação regulares</strong> e <strong>Cobertura Morta</strong> antes de intervenções externas. O modelo NCA demonstrou que sem esses fatores mínimos, o solo opera em regime de restrição severa (d &ge; 0.38).
+          </p>
+        </div>
+
+        <div style="border-left:4px solid var(--brand);background:var(--brand-50);padding:var(--space-4);border-radius:0 var(--radius-md) var(--radius-md) 0">
+          <strong style="color:var(--brand);font-size:var(--text-base)">Regra 2: Escolha um dos Dois Caminhos Equifinais (Foco fsQCA)</strong>
+          <p class="text-sm mt-1 mb-0" style="color:var(--gray-800)">
+            O agricultor familiar pode escolher entre: (A) Adubação verde + Cobertura morta densa OU (B) Proteção rígida contra fogo + Alta estratificação vertical. Ambos os caminhos atingem mais de 99% de consistência para a recuperação da qualidade do solo.
+          </p>
+        </div>
+
+        <div style="border-left:4px solid var(--success);background:var(--success-50);padding:var(--space-4);border-radius:0 var(--radius-md) var(--radius-md) 0">
+          <strong style="color:var(--success);font-size:var(--text-base)">Regra 3: Maximize o Vetor de Mediação Estrutural (Foco SEM)</strong>
+          <p class="text-sm mt-1 mb-0" style="color:var(--gray-800)">
+            Mais de <strong>62% do efeito benéfico do manejo agroecológico</strong> na sobrevivência do SAF durante o período de estiagem é canalizado pela melhoria biológica e estrutural do solo (&beta; = 0.527 &rarr; 0.508).
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABA 5: IMPORTAÇÃO DE RESULTADOS JSON -->
+  <div id="tab-import" class="ncasem-tab-content hidden">
+    <div class="card">
+      <h3 style="font-size:var(--text-lg);font-weight:var(--font-bold);margin-bottom:var(--space-2)">
+        Importação de Resultados dos Scripts Estatísticos (JSON)
+      </h3>
+      <p class="text-sm text-muted mb-4">
+        Cole abaixo o conteúdo do arquivo JSON gerado por <code>python notebook.py fsqca --saida resultado_fsqca.json</code> ou <code>python notebook.py sem --saida resultado_sem.json</code> para carregar os cálculos reais neste painel. O mesmo campo aceita o JSON do <code>python src/iqs_smaf.py</code> (IQS-SMAF), que aparece no Painel.
+      </p>
+
+      <div style="margin-bottom:var(--space-4)">
+        <label for="txt-json-import" style="display:block;font-weight:var(--font-bold);margin-bottom:var(--space-1);font-size:var(--text-sm)">
+          Conteúdo do Arquivo JSON:
+        </label>
+        <textarea id="txt-json-import" rows="10" style="width:100%;font-family:monospace;font-size:var(--text-xs);padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-sm)" placeholder='Cole aqui o JSON gerado pelo notebook.py: o pacote do dia (python notebook.py diario) ou o resultado de uma análise (ex: {"resultado": "Score_Visual_IQV", "solucao_intermediaria": ...})'></textarea>
+      </div>
+
+      <div style="display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" id="btn-import-json">
+          <i class="material-icons" style="font-size:18px">save_alt</i> Carregar Cálculos no Painel
+        </button>
+        <button class="btn btn-secondary" id="btn-clear-imported">
+          <i class="material-icons" style="font-size:18px">restore</i> Restaurar Modo Demonstração
+        </button>
+      </div>
+
+      <div id="import-feedback" style="margin-top:var(--space-4)" class="hidden"></div>
+
+      <div style="margin-top:var(--space-6);border-top:1px solid var(--border);padding-top:var(--space-4)">
+        <h4 style="font-size:var(--text-sm);font-weight:var(--font-bold);margin-bottom:var(--space-2)">
+          Como Executar os Scripts e Gerar os Arquivos JSON:
+        </h4>
+        <pre style="background:var(--gray-100);padding:var(--space-3);border-radius:var(--radius-sm);font-size:var(--text-xs);overflow-x:auto"><code># 1. Executar análise configuracional fsQCA + NCA:
+python notebook.py fsqca --dados tools/exemplos/dados_fsqca_lotes_SINTETICO.csv --resultado Score_Visual_IQV --condicoes Podas_Estratificacao Cobertura_Morta Adubacao_Verde Anos_sem_fogo Diversidade_Estratos --saida resultado_fsqca.json
+
+# 2. Executar modelagem SEM estrutural:
+python notebook.py sem --dados tools/exemplos/dados_cerrado_ne_goias_SINTETICO.csv --modelo tools/exemplos/sem_saf_exemplo.txt --indireto Manejo_Agroecologico Saude_Solo Resiliencia_SAF --saida resultado_sem.json</code></pre>
+        <p class="text-xs text-muted mt-2">
+          Documentação completa de especificação dos DTOs: consulte <code>docs/FORMATO_IMPORTACAO_JSON.md</code>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<script>
+(function() {
+  function initNcaSemTabs() {
+    var buttons = document.querySelectorAll('.ncasem-tab-btn');
+    if (!buttons.length) return;
+
+    buttons.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var targetId = this.dataset.tab;
+        buttons.forEach(function(b) {
+          b.classList.remove('active');
+          b.style.borderBottom = 'none';
+        });
+        this.classList.add('active');
+        this.style.borderBottom = '2px solid var(--brand)';
+
+        document.querySelectorAll('.ncasem-tab-content').forEach(function(content) {
+          content.classList.add('hidden');
+        });
+        var target = document.getElementById(targetId);
+        if (target) target.classList.remove('hidden');
+      });
+    });
+
+    var refreshBtn = document.getElementById('btn-refresh-ncasem');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function() {
+        loadNcaSemData();
+      });
+    }
+
+    var importBtn = document.getElementById('btn-import-json');
+    if (importBtn) {
+      importBtn.addEventListener('click', function() {
+        var raw = document.getElementById('txt-json-import').value.trim();
+        var feedback = document.getElementById('import-feedback');
+        if (!raw) {
+          alert('Por favor, cole o conteúdo do JSON antes de clicar em carregar.');
+          return;
+        }
+
+        var parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (e) {
+          alert('Erro ao interpretar JSON: ' + e.message);
+          return;
+        }
+
+        if (window.SoilApp && window.SoilApp.callServer) {
+          // Pacote da atualização diária (python notebook.py diario): todas as análises de uma vez, com a data do dia.
+          var pacoteDiario = parsed && parsed.tipo === 'atualizacao_diaria';
+          window.SoilApp.callServer(pacoteDiario ? 'apiImportAtualizacaoDiaria' : 'apiImportNcaSemResults', [parsed])
+            .then(function(resposta) {
+              var res = resposta.data || resposta;
+              if (feedback) {
+                feedback.className = 'alert-banner ' + (res.status === 'parcial' ? 'alert-banner-warning' : 'alert-banner-success');
+                var titulo = document.createElement('strong');
+                titulo.textContent = res.status === 'parcial' ? 'Importação parcial: ' : 'Importação Concluída: ';
+                var conteudo = document.createElement('div');
+                conteudo.className = 'alert-banner__content';
+                conteudo.appendChild(titulo);
+                conteudo.appendChild(document.createTextNode(res.mensagem || 'Dados armazenados.'));
+                feedback.textContent = '';
+                feedback.appendChild(conteudo);
+                feedback.classList.remove('hidden');
+              }
+              if (window.SoilApp.toast) window.SoilApp.toast(pacoteDiario ? 'Atualização do dia carregada!' : 'Dados calculados carregados com sucesso!', res.status === 'parcial' ? 'warning' : 'success');
+              if (window.SoilApp.loadAtualizacao) window.SoilApp.loadAtualizacao();
+              loadNcaSemData();
+            })
+            .catch(function(err) {
+              if (feedback) {
+                feedback.className = 'alert-banner alert-banner-danger';
+                feedback.innerHTML = '<div class="alert-banner__content"><strong>Erro na Importação:</strong> ' + (err.message || err) + '</div>';
+                feedback.classList.remove('hidden');
+              }
+              if (window.SoilApp.toast) window.SoilApp.toast('Erro na importação: ' + (err.message || err), 'error');
+            });
+        }
+      });
+    }
+
+    var clearBtn = document.getElementById('btn-clear-imported');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function() {
+        if (!confirm('Deseja realmente restaurar o painel para o modo de demonstração ilustrativa?')) return;
+        if (window.SoilApp && window.SoilApp.callServer) {
+          window.SoilApp.callServer('apiClearNcaSemImported', [])
+            .then(function(res) {
+              if (window.SoilApp.toast) window.SoilApp.toast('Painel restaurado para demonstração.', 'info');
+              loadNcaSemData();
+            })
+            .catch(function(err) {
+              if (window.SoilApp.toast) window.SoilApp.toast('Erro ao restaurar: ' + (err.message || err), 'error');
+            });
+        }
+      });
+    }
+
+    // Carrega dados na inicialização
+    loadNcaSemData();
+  }
+
+  function loadNcaSemData() {
+    if (!window.SoilApp || !window.SoilApp.callServer) return;
+
+    window.SoilApp.callServer('apiNcaSemDashboard', [{}])
+      .then(function(data) {
+        renderNcaSemData(data);
+      })
+      .catch(function(err) {
+        // Mantém dados estáticos em caso de falha de rede
+      });
+  }
+
+  function renderNcaSemData(data) {
+    if (!data) return;
+
+    var isCalculated = data.status === 'calculado_offline';
+    var banner = document.getElementById('ncasem-status-banner');
+    var icon = document.getElementById('ncasem-status-icon');
+    var title = document.getElementById('ncasem-status-title');
+    var desc = document.getElementById('ncasem-status-desc');
+
+    // Dado sintético de demonstração não pode ser apresentado como dado real da comunidade (D-18).
+    var sintetico = [data.nca, data.fsqca, data.sem].some(function(b) { return b && b.modo === 'demonstracao_sintetica'; });
+    var desconhecida = [data.nca, data.fsqca, data.sem].some(function(b) { return b && b.modo === 'origem_desconhecida'; });
+    if (banner && !sintetico && desconhecida) {
+      banner.className = 'alert-banner alert-banner-warning';
+      if (icon) icon.textContent = 'warning';
+      if (title) title.textContent = 'Origem dos dados desconhecida: não usar para decisão real';
+      if (desc) desc.textContent = 'Há resultados importados sem marca de proveniência. Reimporte-os com a proveniência completa.';
+    } else if (banner && sintetico) {
+      banner.className = 'alert-banner alert-banner-warning';
+      if (icon) icon.textContent = 'warning';
+      if (title) title.textContent = 'Resultados de demonstração sintética: não são dados reais';
+      if (desc) desc.textContent = 'Os números deste painel vêm de arquivos SINTETICO. Não use para diagnóstico, relatório a agricultores nem decisão de campo.';
+    } else if (banner && isCalculated) {
+      banner.className = 'alert-banner alert-banner-success';
+      if (icon) icon.textContent = 'verified';
+      if (title) title.textContent = 'Resultados Calculados Offline com Proveniência Auditável';
+      if (desc) {
+        var prov = (data.nca && data.nca.proveniencia) || (data.fsqca && data.fsqca.proveniencia) || {};
+        var hash = prov.sha256_dados ? prov.sha256_dados.substring(0, 16) + '...' : 'auditado';
+        var utc = prov.utc || data.geradoEm || '';
+        desc.innerHTML = 'Os números deste painel foram calculados a partir dos lotes reais da comunidade via <code>notebook.py (nca, sem)</code> e <code>notebook.py (fsqca)</code>. <strong>Hash SHA-256:</strong> <code>' + hash + '</code> | <strong>Timestamp:</strong> ' + utc;
+      }
+    } else if (banner && !isCalculated) {
+      banner.className = 'alert-banner alert-banner-warning';
+      if (icon) icon.textContent = 'warning';
+      if (title) title.textContent = 'Painel em demonstração ilustrativa';
+    }
+
+    // Atualiza cards de métricas
+    if (data.nca && data.nca.pares && data.nca.pares[0]) {
+      var p = data.nca.pares[0];
+      var dEl = document.getElementById('card-nca-d');
+      if (dEl && p.effectSizeD !== undefined) dEl.textContent = Number(p.effectSizeD).toFixed(3);
+    }
+
+    if (data.sem) {
+      if (data.sem.mediacao && data.sem.mediacao.percentualMediadoPeloSolo) {
+        var medEl = document.getElementById('card-sem-med');
+        if (medEl) medEl.textContent = data.sem.mediacao.percentualMediadoPeloSolo;
+      }
+      if (data.sem.ajusteGlobal) {
+        var cfiEl = document.getElementById('card-sem-cfi');
+        var rmseaEl = document.getElementById('card-sem-rmsea');
+        if (cfiEl && data.sem.ajusteGlobal.cfi !== undefined) cfiEl.textContent = Number(data.sem.ajusteGlobal.cfi).toFixed(3);
+        if (rmseaEl && data.sem.ajusteGlobal.rmsea !== undefined) rmseaEl.textContent = Number(data.sem.ajusteGlobal.rmsea).toFixed(3);
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initNcaSemTabs);
+  } else {
+    initNcaSemTabs();
+  }
+})();
+</script>

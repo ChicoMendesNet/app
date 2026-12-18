@@ -1,0 +1,166 @@
+<!--
+  @file HelpView.html
+  @description Central de ajuda, glossário de termos técnicos e orientações de uso do sistema.
+  @responsabilidades Explica IQV, indicadores, escalas, unidades, formatos e limitações em linguagem simples.
+  @integrações VisualIndicatorCatalog, FireImpactService, LiteratureReviewService.
+  @dados Conteúdo educativo.
+  @segurança Não dá instruções perigosas de combate ao fogo; remete para autoridade treinada.
+  @extensão Adicionar guia ilustrado e educação em solos.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="help-view" data-view class="panel hidden" data-entity="help">
+  <h1>Central de Ajuda — Terra Viva Planaltina</h1>
+
+  <h2>Glossário de Termos Técnicos</h2>
+  <p class="muted">Termos que aparecem no sistema, explicados em linguagem simples.</p>
+  <dl>
+    <dt>IQV</dt>
+    <dd>Índice de Qualidade Visual do solo: nota de 0 a 2 dada só de olhar a terra (sem laboratório) para perceber se o solo está saudável.</dd>
+
+    <dt>IQS</dt>
+    <dd>Índice de Qualidade do Solo: junta os resultados de química, física e biologia numa nota só, para comparar talhões e ver o que melhorar.</dd>
+
+    <dt>CTC</dt>
+    <dd>Capacidade de Troca Cátions: capacidade do solo de segurar nutrientes (cálcio, magnésio, potássio); quanto maior, mais nutrientes ficam guardados.</dd>
+
+    <dt>V%</dt>
+    <dd>Saturação por bases: porcentagem da CTC já ocupada por nutrientes bons; mostra se a terra está bem "adubada" naturalmente.</dd>
+
+    <dt>MOS</dt>
+    <dd>Matéria Orgânica do Solo: restos de plantas e animais decompostos; melhora a retenção de água, de nutrientes e a vida do solo.</dd>
+
+    <dt>pH</dt>
+    <dd>Mede a acidez ou a alcalinidade do solo; define se as plantas conseguem absorver nutrientes (a maioria vai bem entre 5,5 e 6,5).</dd>
+
+    <dt>AHP</dt>
+    <dd>Processo Analítico Hierárquico: método para comparar vários critérios e dar peso ao que importa mais, com checagem de consistência das decisões.</dd>
+
+    <dt>SAF</dt>
+    <dd>Sistema Agroflorestal: cultivo que junta árvores, arbustos e lavouras na mesma área, imitando a floresta e melhorando o solo.</dd>
+
+    <dt>PAA</dt>
+    <dd>Programa de Aquisição de Alimentos: programa do governo que compra comida da agricultura familiar para doar a quem precisa.</dd>
+
+    <dt>PNAE</dt>
+    <dd>Programa Nacional de Alimentação Escolar: garante que parte da merenda das escolas venha de agricultores familiares.</dd>
+
+    <dt>DAP/CAF</dt>
+    <dd>Declaração de Aptidão ao PRONAF / Cadastro da Agricultura Familiar: documentos que comprovam que a família é de agricultura familiar e dão acesso a programas e crédito.</dd>
+
+    <dt>SPG</dt>
+    <dd>Sistema Participativo de Garantia: a própria comunidade avalia e atesta que o alimento é agroecológico, sem depender de selo pago.</dd>
+
+    <dt>CAR</dt>
+    <dd>Cadastro Ambiental Rural: registro do imóvel rural com suas áreas de mata e de uso; é obrigatório e organiza o cumprimento da lei ambiental.</dd>
+
+    <dt>APP</dt>
+    <dd>Área de Preservação Permanente: faixa que deve manter vegetação, como margens de rios e topos de morro, protegida por lei.</dd>
+
+    <dt>Reserva Legal</dt>
+    <dd>Parcela de vegetação nativa que o imóvel rural precisa conservar, conforme o tamanho da propriedade.</dd>
+
+    <dt>MIF</dt>
+    <dd>Manejo Integrado do Fogo: planejar o uso controlado do fogo (aceiros, época certa, brigada avisada) para cuidar do Cerrado e evitar incêndios descontrolados.</dd>
+
+    <dt>ESECAE</dt>
+    <dd>Estação Ecológica de Águas Emendadas: unidade de conservação federal em Planaltina (DF) que protege um trecho de Cerrado e suas nascentes.</dd>
+
+    <dt>Aquífero Guarani</dt>
+    <dd>Um dos maiores reservatórios de água subterrânea do mundo, sob parte do Brasil e países vizinhos; base importante de água de poço em muitas regiões.</dd>
+
+    <dt>Talhão</dt>
+    <dd>Área de manejo dentro da propriedade onde se faz uma roça ou plantio; no sistema aparece como "Talhões/Parcelas".</dd>
+
+    <dt>Mutirão</dt>
+    <dd>Trabalho coletivo em que vizinhos e familiares se juntam para fazer uma tarefa (colheita, roça, obra) na base da ajuda mútua.</dd>
+
+    <dt>Beneficiamento</dt>
+    <dd>Transformar a matéria-prima da roça em produto pronto para vender ou guardar (secar e descascar café, farinhar mandioca, fazer polpa).</dd>
+
+    <dt>CEASA-DF</dt>
+    <dd>Central de Abastecimento do Distrito Federal: mercado atacadista em Brasília onde produtores vendem em maior quantidade para comerciantes e instituições.</dd>
+  </dl>
+
+  <h2>Como usar o sistema</h2>
+  <p>Comece entrando com seu usuário e senha na tela de login. Se ainda não tiver acesso, peça ao técnico do seu grupo para criar o cadastro.</p>
+  <p>Use o menu para navegar pelos módulos na ordem natural: Propriedades, Talhões/Parcelas, Amostras de solo, Análises (química, física e biológica) e Avaliações visuais.</p>
+  <p>Em cada módulo, use o botão Atualizar para ver a lista de registros e o botão Novo registro para cadastrar um novo. Clique em uma linha para abrir os detalhes e editar.</p>
+  <p>O painel mostra um resumo com números rápidos (propriedades, talhões, amostras e avaliações). Use Relatórios para exportar as informações do seu talhão quando precisar.</p>
+
+  <h2>Como funciona a Hora Regenerativa (HR)</h2>
+  <p>A HR é a moeda social da comunidade: <strong>1 HR é uma hora de trabalho regenerativo</strong>. Ela não é dinheiro: não se troca por reais, não rende juros e não se saca. É um jeito de anotar quem deu e quem recebeu valor na rede.</p>
+  <dl>
+    <dt>Crédito mútuo</dt>
+    <dd>Quando você entrega um produto ou serviço, ganha crédito em HR. Quem recebeu fica com o mesmo valor a devolver. Por isso a soma de todos os saldos é sempre zero: ninguém "imprime" HR.</dd>
+
+    <dt>Saldo negativo</dt>
+    <dd>Não é dívida em dinheiro. É o compromisso de devolver valor à rede com outra produção, serviço ou hora de trabalho regenerativo. Existe um limite do quanto dá para receber antes de devolver.</dd>
+
+    <dt>Fundo Comum</dt>
+    <dd>A conta coletiva do grupo. Serve para trocas que beneficiam várias casas (cisterna compartilhada, vala coletiva). Quem age por ele é o Conselho da Moeda.</dd>
+
+    <dt>Troca assinada</dt>
+    <dd>Uma pessoa propõe, a outra confere o valor, o fator e os bônus e assina. Só depois a troca entra no livro-razão. Serviços de água precisam de uma visita de verificação.</dd>
+
+    <dt>Livro-razão</dt>
+    <dd>O registro de todas as trocas. Ele só cresce: nada é apagado. Se algo estiver errado, a troca é contestada e a assembleia decide por um estorno, que aparece como um novo lançamento.</dd>
+
+    <dt>Segurança da água</dt>
+    <dd>O reúso só vale crédito se for seguro: água cinza bruta vai abaixo da superfície, sem poça, sem contato com gente ou bicho, sem regar hortaliça crua ou raiz, e não fica guardada mais de 24 horas. Use sabão com pouco sódio e fósforo. Água negra só com banheiro seco, compostagem ou tratamento biológico.</dd>
+
+    <dt>Conselho da Moeda</dt>
+    <dd>Pessoas do grupo escolhidas para cuidar da moeda: abrir contas, agir pelo Fundo Comum, levar contestações e mudanças de regra para a assembleia. Quem tiver dúvida ou conflito procura o Conselho.</dd>
+  </dl>
+
+  <h2>Unidades e formatos usados no sistema</h2>
+  <p>Áreas são informadas em hectares (ha); quantidades em quilogramas (kg), toneladas (t) ou litros (L); o café pode aparecer em sacas de 60 kg. O pH não tem unidade. O V% aparece como "saturação por bases". Valores em dinheiro usam o formato brasileiro (R$ 1.250,00). Porcentagens usam vírgula como separador decimal (12,5%). Datas aparecem como dd/mm/aaaa.</p>
+
+  <h2>Contato e suporte</h2>
+  <p>Entre em contato com o técnico de ATER responsável pelo seu grupo.</p>
+
+  <h2>Como funciona o Cerrado em Pé</h2>
+  <p>O Cerrado em Pé é um programa de recompensa por serviços ambientais: manter vegetação nativa em pé e recuperar áreas abertas. A família que faz isso recebe por esse trabalho.</p>
+  <dl>
+    <dt>Conservação e Restauração</dt>
+    <dd>Conservação é manter a vegetação nativa em pé (paga por hectare por ano). Restauração é aumentar a biomassa em área antes aberta, com SAF ou regeneração (paga por tonelada de carbono incrementado). Os dois fluxos nunca se misturam.</dd>
+
+    <dt>Por que se paga por área em pé e não por tonelada de estoque</dt>
+    <dd>Estoque não é sequestro: é o carbono que já estava lá. Pagar todo ano pelo mesmo estoque premiaria quem já tinha mais e contaria o mesmo serviço duas vezes. O estoque aparece no painel para transparência, mas não gera pagamento. O pagamento é pelo serviço de manter em pé (conservação) ou pelo incremento medido (restauração).</dd>
+
+    <dt>Por que o solo guarda a maior parte do carbono</dt>
+    <dd>No Cerrado, a maior parte do carbono fica embaixo da terra: nas raízes profundas e no solo. Árvores baixas e tortuosas enganam: o sistema radicular é imenso. Por isso o painel sempre mostra aérea, raízes e solo separados, com as faixas de incerteza.</dd>
+
+    <dt>Reserva de permanência</dt>
+    <dd>Parte do direito fica retida como reserva até o fim do programa. Serve para cobrir perda que apareça depois, se a gleba não for visitada todo ano. Quando o programa encerra e a gleba está em pé, a reserva é liberada e paga.</dd>
+
+    <dt>Fogo autorizado não é perda</dt>
+    <dd>Fogo com autorização do Brasília Ambiental, planejado e controlado (manejo integrado do fogo) não conta como perda. Fogo criminoso ou fogo escapado contam.</dd>
+
+    <dt>Duas visitas por ano: uma nas águas, outra na seca</dt>
+    <dd>A gleba recebe visita pelo menos a cada 180 dias. Além disso, de agosto a outubro, época de maior risco de fogo, toda gleba precisa de uma verificação feita dentro desse período. Quem foi visitado só no fim das chuvas aparece na lista de pendências quando a seca começa. Assim o técnico chega antes do fogo, e não depois.</dd>
+
+    <dt>Madeira não: árvore nativa fica em pé</dt>
+    <dd>Nenhum item, bônus ou regra do módulo valoriza corte ou extração de madeira. Árvore cortada é perda, nunca produção. O incremento de carbono da restauração conta só árvores vivas em pé. Ipê, pequi, baru, copaíba, buriti, jacarandá, peroba e sucupira-branca são espécies tombadas no DF (Decreto 48.847/2026): plantio, poda e transplante com boa técnica são livres, mas corte não.</dd>
+
+    <dt>Não é crédito de carbono nem HR</dt>
+    <dd>Isso não é crédito de carbono. O mercado regulado (SBCE) e os padrões voluntários exigem metodologia credenciada e verificação por terceiro, o que está fora do escopo. O módulo produz estimativas modeladas e apurações de recompensa dentro de um programa com contrato. Também não se mistura com a Hora Regenerativa: é outro livro-razão, com outra cadeia de hash. Não há conversão HR ↔ R$.</dd>
+
+    <dt>O carbono continua sendo da família</dt>
+    <dd>Pela Lei 15.042/2024, o eventual crédito de carbono é do proprietário ou usufrutuário, inclusive de quem ocupa terra pública rural por concessão (CDU ou CDRU). Os termos do programa dizem isso e nenhuma tela pede cessão de crédito.</dd>
+
+    <dt>A família não tem obrigação de compensar emissões</dt>
+    <dd>A Lei 14.119/2021 (Política Nacional de Pagamento por Serviços Ambientais) não obriga quem recebe a compensar emissões de terceiros. A família que mantém o Cerrado em pé está prestando um serviço ambiental voluntário, reconhecido e recompensado, não cumprindo uma compensação.</dd>
+
+    <dt>Uma área, um programa</dt>
+    <dd>Pela Lei 5.955 do DF, a mesma área só pode estar em um subprograma ativo de pagamento por serviços ambientais (biodiversidade, carbono ou recursos hídricos). A adesão declara outros compromissos da área (Produtor de Água, compensação florestal, CRA, servidão ambiental, projeto de carbono) e o sistema avisa se houver conflito.</dd>
+
+    <dt>A quem procurar</dt>
+    <dd>Dúvidas sobre o programa: procure o Conselho da Moeda do seu grupo. Dúvidas técnicas sobre o Cerrado: Emater-DF, Brasília Ambiental ou o técnico de ATER que atende sua comunidade.</dd>
+  </dl>
+
+  <h2>Sobre o projeto</h2>
+  <p>O Terra Viva Planaltina é um sistema comunitário para apoiar a organização produtiva e ambiental de famílias agricultoras do Cerrado em Planaltina, DF. Foi feito com Google Apps Script e Google Sheets.</p>
+</section>

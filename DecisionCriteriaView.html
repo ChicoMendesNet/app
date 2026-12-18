@@ -1,0 +1,37 @@
+<!--
+  @file DecisionCriteriaView.html
+  @description Catálogo de critérios de decisão.
+  @responsabilidades Define critérios químicos, físicos, biológicos, ambientais e econômicos.
+  @integrações DecisionCriteriaRepository, AhpFuzzyService.
+  @dados DecisionCriteria.
+  @segurança Alterações auditadas.
+  @extensão Adicionar perfis de pesos.
+
+  Este componente está na raiz do projeto e é servido por HtmlTemplateService.
+  A página nunca acessa a SpreadsheetApp diretamente: usa google.script.run
+  para invocar pontos de entrada autorizados no servidor.
+-->
+<section id="decisioncriteria-list-view" data-view="decisioncriteria-list-view" class="panel hidden">
+  <h1>Catálogo de critérios de decisão</h1>
+  <p class="muted">Define critérios químicos, físicos, biológicos, ambientais e econômicos.</p>
+  <div class="section-header__actions" style="margin-bottom:var(--space-4)">
+    <button class="btn btn-secondary" data-action="new-record" data-entity="decision_scenarios" aria-label="Novo cenário de decisão">
+      <i class="material-icons" style="font-size:18px">add</i> Novo cenário
+    </button>
+    <button class="btn btn-primary" data-action="new-record" data-entity="decision_criteria" aria-label="Novo critério de decisão">
+      <i class="material-icons" style="font-size:18px">add</i> Novo critério
+    </button>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table-enhanced">
+      <thead><tr><th>ID</th><th colspan="3">Dados principais</th><th>Estado</th><th>Ações</th></tr></thead>
+      <tbody data-list-body></tbody>
+    </table>
+  </div>
+  <h2 style="font-size:var(--text-lg);margin:var(--space-6) 0 var(--space-3)">Ranking das alternativas (AHP)</h2>
+  <div class="card form-grid" data-calc="apiAhpRanking">
+    <div class="form-group"><label class="form-label required" for="criteria-scenario">Cenário</label><select id="criteria-scenario" class="form-control" name="scenario_id" data-ref="decision_scenarios" required></select></div>
+    <div class="form-group" style="align-self:end"><button type="button" class="btn btn-primary" data-action="calculate">Calcular ranking</button></div>
+  </div>
+  <div data-result class="card muted">Escolha o cenário e calcule: o servidor devolve pesos, notas e a razão de consistência.</div>
+</section>

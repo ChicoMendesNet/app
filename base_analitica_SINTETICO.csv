@@ -1,0 +1,4 @@
+id_amostra,plot_id,property_id,sample_date,uso_solo,Cobertura_Morta,Adubacao_Verde,Podas_Estratificacao,Materia_Organica,Saturacao_Bases_V,Bioindicadores_BioAS,Score_Visual_IQV,Diversidade_Estratos,Tolerancia_Seca,Estabilidade_Produtiva,pH_H2O,Ca_cmolc_dm3,Mg_cmolc_dm3,Al_cmolc_dm3,P_Mehlich_mg_dm3,K_mg_dm3,CTC_cmolc_dm3,Argila_pct,Silte_pct,Areia_pct,Densidade_solo_g_cm3,Infiltracao_mm_h,Anos_sem_fogo,origem
+DEMO_S1,DEMO_P1,DEMO_PR1,2026-03-01,SAF_implantado,80.0,55.0,,25.0,60.0,71.0,75.0,64.0,,,5.5,2.0,1.0,0.1,12.0,90.0,8.0,30.0,20.0,50.0,1.2,60.0,6.0,demo
+AMOSTRA_B,DEMO_P2,DEMO_PR1,2026-03-01,pastagem,,,,15.0,30.0,,35.0,,,,4.8,0.8,0.4,0.8,,40.0,5.0,12.0,8.0,80.0,1.4,25.0,3.0006844626967832,demo
+DEMO_S3,DEMO_P3,DEMO_PR1,2026-03-01,cerrado_nativo,,,,30.0,70.0,,,,,,5.9,3.0,1.2,0.0,9.0,110.0,,,,,,,,demo
